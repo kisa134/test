@@ -1,0 +1,111 @@
+@import url("https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Press+Start+2P&display=swap");
+
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0a0a0e;
+  --color-bg-2: #0e0d13;
+  --color-bg-3: #121018;
+  --color-panel: #1a1625;
+  --color-border: #2a2538;
+  --color-gold: #f5c842;
+  --color-gold-hover: #ffd95e;
+  --color-teal: #3a9e9e;
+  --color-red: #d44030;
+  --color-text: #eef0f5;
+  --color-muted: #8b8696;
+  --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-pixel: "Press Start 2P", monospace;
+  --animate-pulse-gold: pulse-gold 2s ease-in-out infinite;
+  --animate-float: float 3s ease-in-out infinite;
+  --animate-scan: scan 4s linear infinite;
+}
+
+@keyframes pulse-gold {
+  0%, 100% { box-shadow: 0 0 8px rgba(245,200,66,0.3); }
+  50% { box-shadow: 0 0 24px rgba(245,200,66,0.6); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes scan {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100%); }
+}
+
+@keyframes ember {
+  0%, 100% { opacity: 0.3; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-15px); }
+}
+
+html, body { margin: 0; padding: 0; background: var(--color-bg); color: var(--color-text); }
+body { font-family: var(--font-mono); -webkit-font-smoothing: antialiased; }
+::selection { background: rgba(245,200,66,0.25); color: #fff; }
+
+/* Arena grid background */
+.arena-grid {
+  background-image: linear-gradient(rgba(245,200,66,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245,200,66,0.02) 1px, transparent 1px);
+  background-size: 80px 80px;
+}
+
+/* Glass card */
+.glass {
+  background: rgba(16, 14, 24, 0.72);
+  border: 1px solid rgba(255,255,255,0.06);
+  backdrop-filter: blur(20px);
+  border-radius: 20px;
+}
+
+.glass:hover {
+  border-color: rgba(245,200,66,0.15);
+}
+
+/* Gold foil text */
+.foil {
+  background: linear-gradient(115deg, #e0b633 0%, #f5c842 32%, #fff6d0 50%, #f5c842 68%, #e0b633 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: foil-sweep 3.6s linear infinite;
+}
+@keyframes foil-sweep {
+  from { background-position: 220% 0; }
+  to { background-position: -20% 0; }
+}
+
+/* CTA buttons */
+.btn-gold {
+  background: var(--color-gold);
+  color: #0a0a0e;
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(245,200,66,0.6);
+  transition: all 0.15s ease;
+}
+.btn-gold:hover { transform: translateY(-2px); box-shadow: 0 0 32px rgba(245,200,66,0.4); }
+
+.btn-ghost {
+  background: transparent;
+  color: rgba(255,255,255,0.85);
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  border: 1px solid rgba(255,255,255,0.25);
+  transition: all 0.18s ease;
+}
+.btn-ghost:hover { border-color: rgba(255,255,255,0.6); color: #fff; }
+
+/* HUD scanline */
+.scanline-overlay {
+  position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+  background: linear-gradient(to bottom, rgba(245,200,66,0.015) 0%, transparent 50%, rgba(245,200,66,0.015) 100%);
+  background-size: 100% 4px;
+}
