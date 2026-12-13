@@ -10,14 +10,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* План: 3D-мир на весь экран; поверх — листы пергамента с чернилами, киноварью и лазурью, как поля рукописи. Одна тема, намеренно. */
-:root{--vellum:#ece2c6;--vellum-deep:#dfd2ac;--ink:#2b2118;--ink-soft:#6b5b45;--rubric:#9c2a1c;--lapis:#2a4b86;--gold:#a98225;--good:#4d7a3a;--warn:#b8791f;--bad:#9c2a1c;
-  --display:"Alegreya SC","Alegreya",Georgia,serif;--text:"Alegreya",Georgia,"Times New Roman",serif;--ui:"Alegreya Sans","Segoe UI",Arial,sans-serif;color-scheme:light}
+:root{--vellum:#1c1712;--vellum-deep:#120f0c;--ink:#e2d4ae;--ink-soft:#a5977a;--rubric:#d0513a;--lapis:#93b3e8;--gold:#c9a44a;--good:#7aa34f;--warn:#d0922e;--bad:#d0513a;
+  --display:"Alegreya SC","Alegreya",Georgia,serif;--text:"Alegreya",Georgia,"Times New Roman",serif;--ui:"Alegreya Sans","Segoe UI",Arial,sans-serif;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:#17202e;color:var(--ink);font:400 15px/1.35 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+body{background:#07090d;color:var(--ink);font:400 15px/1.35 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
 button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--lapis);outline-offset:2px}
-.leaf{background:linear-gradient(180deg,rgba(236,226,198,.97),rgba(223,210,172,.97));border:1px solid rgba(43,33,24,.55);box-shadow:inset 0 0 0 3px var(--vellum),inset 0 0 0 4px rgba(43,33,24,.28),0 6px 22px rgba(0,0,0,.35);border-radius:3px}
+.leaf{background:linear-gradient(180deg,rgba(34,28,22,.95),rgba(17,14,11,.97));border:1px solid #6e5c36;box-shadow:inset 0 0 0 3px #15110d,inset 0 0 0 4px rgba(201,164,74,.3),0 8px 28px rgba(0,0,0,.65);border-radius:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -25,12 +25,13 @@ button{font:inherit;color:inherit}
 
 <style>
 #stage{position:fixed;inset:0}
-#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;filter:saturate(.74) contrast(1.14) sepia(.1) brightness(.97)}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 47%,transparent 42%,rgba(4,5,9,.34) 76%,rgba(2,2,5,.74) 100%)}
 #stage canvas.drag{cursor:grabbing}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .place{position:absolute;transform:translate(-50%,-100%);font:700 15px/1 var(--display);letter-spacing:.08em;color:#fff7e0;text-shadow:0 1px 0 #000,0 0 6px rgba(0,0,0,.85);white-space:nowrap}
 .place small{display:block;font:500 11px/1.3 var(--ui);letter-spacing:.02em;opacity:.85;text-align:center}
-.say{position:absolute;transform:translate(-50%,-100%);background:var(--vellum);border:1px solid rgba(43,33,24,.6);border-radius:9px 9px 9px 2px;padding:2px 7px 3px;font:400 12.5px/1.2 var(--text);white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.say{position:absolute;transform:translate(-50%,-100%);background:var(--vellum);border:1px solid rgba(224,210,173,.6);border-radius:9px 9px 9px 2px;padding:2px 7px 3px;font:400 12.5px/1.2 var(--text);white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .tag.pl{color:#ffd978;font-size:12.5px}
 .say.chat{border-color:var(--lapis);box-shadow:0 0 0 1px var(--lapis),0 2px 6px rgba(0,0,0,.35);max-width:260px;white-space:normal;text-align:center}
 .tag{position:absolute;transform:translate(-50%,-100%);font:700 13px/1 var(--display);color:#fff7e0;text-shadow:0 1px 0 #000,0 0 5px #000;white-space:nowrap}
@@ -49,9 +50,9 @@ button{font:inherit;color:inherit}
 #realm{margin-top:2px;font:400 12.5px/1.3 var(--ui);color:var(--ink-soft);font-variant-numeric:tabular-nums}
 #pace{display:flex;align-items:center;gap:2px;padding:6px 8px}
 #pace button{border:1px solid transparent;background:none;border-radius:2px;padding:5px 9px;font:700 13.5px/1 var(--ui);cursor:pointer;font-variant-numeric:tabular-nums}
-#pace button:hover{border-color:rgba(43,33,24,.35)}
+#pace button:hover{border-color:rgba(224,210,173,.35)}
 #pace button[aria-pressed="true"]{background:var(--ink);color:var(--vellum)}
-#pace .sep{width:1px;align-self:stretch;background:rgba(43,33,24,.25);margin:2px 5px}
+#pace .sep{width:1px;align-self:stretch;background:rgba(224,210,173,.25);margin:2px 5px}
 </style>
 <header id="top">
   <div id="crest" class="leaf">
@@ -80,13 +81,13 @@ button{font:inherit;color:inherit}
 #chatLog p{margin:0;padding:2px 9px 3px;background:rgba(23,32,46,.72);color:#f4ecd6;border-radius:9px;font:400 14px/1.3 var(--text);max-width:100%;overflow-wrap:anywhere;transition:opacity 1s}
 #chatLog p b{font:700 13px var(--ui);color:#ffd978;margin-right:5px}
 #chatForm{flex-basis:100%;display:flex;gap:6px;margin-top:2px}
-#chatForm input{flex:1;min-width:0;border:1px solid rgba(43,33,24,.4);background:rgba(255,255,255,.4);border-radius:2px;padding:5px 9px;font:400 14.5px var(--ui);color:var(--ink)}
+#chatForm input{flex:1;min-width:0;border:1px solid rgba(224,210,173,.4);background:rgba(0,0,0,.32);border-radius:2px;padding:5px 9px;font:400 14.5px var(--ui);color:var(--ink)}
 #mine{display:none}#mine p{font:400 14.5px/1.4 var(--text);color:var(--ink)}
 .plr{font:700 11px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--lapis)}
 @media (max-width:1080px){#chatLog{left:12px;right:12px;bottom:calc(min(46vh,430px) + 176px)}}
 @media (max-width:760px){#chatLog{left:8px;right:8px;bottom:calc(34vh + 196px)}body.online #crest{flex:1 1 100%}body.online #net{padding:5px 10px}}
 #side{position:fixed;left:12px;bottom:12px;width:348px;max-width:calc(100vw - 24px);height:min(46vh,430px);display:flex;flex-direction:column}
-#tabs{display:flex;border-bottom:1px solid rgba(43,33,24,.35);margin:5px 5px 0}
+#tabs{display:flex;border-bottom:1px solid rgba(224,210,173,.35);margin:5px 5px 0}
 #tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:7px 4px 6px;font:700 14px/1 var(--display);letter-spacing:.06em;cursor:pointer;color:var(--ink-soft)}
 #tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--rubric)}
 .pane{flex:1;min-height:0;overflow:auto;padding:8px 13px 10px;display:none}
@@ -97,18 +98,18 @@ button{font:inherit;color:inherit}
 #chron .d{display:block;font:700 11px/1.5 var(--ui);letter-spacing:.07em;text-transform:uppercase;color:var(--rubric)}
 #chron .m{font:700 15px/1 var(--text);color:var(--lapis);margin-right:5px}
 #chron p.death .m{color:var(--ink)} #chron p.crown .m,#chron p.wed .m{color:var(--gold)}
-#folk input{width:100%;border:1px solid rgba(43,33,24,.4);background:rgba(255,255,255,.35);border-radius:2px;padding:5px 8px;font:400 14px var(--ui);color:var(--ink);margin-bottom:6px}
-#folkList button{display:flex;width:100%;gap:8px;justify-content:space-between;align-items:baseline;background:none;border:0;border-bottom:1px dotted rgba(43,33,24,.25);padding:3px 2px;cursor:pointer;text-align:left;font:500 14.5px/1.25 var(--text)}
+#folk input{width:100%;border:1px solid rgba(224,210,173,.4);background:rgba(0,0,0,.32);border-radius:2px;padding:5px 8px;font:400 14px var(--ui);color:var(--ink);margin-bottom:6px}
+#folkList button{display:flex;width:100%;gap:8px;justify-content:space-between;align-items:baseline;background:none;border:0;border-bottom:1px dotted rgba(224,210,173,.25);padding:3px 2px;cursor:pointer;text-align:left;font:500 14.5px/1.25 var(--text)}
 #folkList button:hover{background:rgba(42,75,134,.08)}
 #folkList small{font:400 12px var(--ui);color:var(--ink-soft);white-space:nowrap}
 #folkList h4{margin:9px 0 2px;font:700 11px/1.4 var(--ui);letter-spacing:.07em;text-transform:uppercase;color:var(--rubric)}
 #make label{display:block;font:700 11px/1.4 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:7px 0 2px}
-#make input,#make select{width:100%;border:1px solid rgba(43,33,24,.4);background:rgba(255,255,255,.35);border-radius:2px;padding:5px 8px;font:400 14.5px var(--ui);color:var(--ink)}
+#make input,#make select{width:100%;border:1px solid rgba(224,210,173,.4);background:rgba(0,0,0,.32);border-radius:2px;padding:5px 8px;font:400 14.5px var(--ui);color:var(--ink)}
 #make .row{display:flex;gap:8px}#make .row>div{flex:1;min-width:0}
 #make p{font:400 13.5px/1.35 var(--text);color:var(--ink-soft);margin:0 0 4px}
 .act{border:1px solid var(--ink);background:var(--ink);color:var(--vellum);border-radius:2px;padding:6px 12px;font:700 13.5px/1 var(--ui);cursor:pointer}
-.act:hover{background:#000}
-.act.ghost{background:none;color:var(--ink)}.act.ghost:hover{background:rgba(43,33,24,.1)}
+.act:hover{background:#fff8e2}
+.act.ghost{background:none;color:var(--ink)}.act.ghost:hover{background:rgba(224,210,173,.1)}
 .act.red{background:var(--rubric);border-color:var(--rubric)}
 </style>
 <aside id="side" class="leaf">
@@ -146,13 +147,13 @@ button{font:inherit;color:inherit}
 #card h2{margin:0 22px 0 0;font:700 21px/1.1 var(--display);letter-spacing:.04em;text-wrap:balance}
 #card .sub{font:500 14px/1.3 var(--text);color:var(--ink-soft);margin-top:2px}
 #card .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-#card .chips span{border:1px solid rgba(43,33,24,.4);border-radius:9px;padding:0 7px 1px;font:500 12px/1.45 var(--ui)}
-#card .now{margin-top:9px;padding:7px 9px 8px;background:rgba(255,255,255,.3);border-left:3px solid var(--rubric)}
+#card .chips span{border:1px solid rgba(224,210,173,.4);border-radius:9px;padding:0 7px 1px;font:500 12px/1.45 var(--ui)}
+#card .now{margin-top:9px;padding:7px 9px 8px;background:rgba(0,0,0,.32);border-left:3px solid var(--rubric)}
 #card .now b{font:700 13px var(--ui);letter-spacing:.02em}
 #card .now q{display:block;quotes:"«" "»";font:italic 400 15px/1.3 var(--text);margin-top:2px}
 #card h3{margin:11px 0 4px;font:700 11px/1.4 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--rubric)}
 .need{display:grid;grid-template-columns:74px 1fr 30px;gap:8px;align-items:center;font:400 13px/1.5 var(--ui)}
-.need i{display:block;height:7px;background:rgba(43,33,24,.16);border-radius:1px;overflow:hidden}
+.need i{display:block;height:7px;background:rgba(224,210,173,.16);border-radius:1px;overflow:hidden}
 .need i b{display:block;height:100%;background:var(--good)}
 .need.mid i b{background:var(--warn)}.need.low i b{background:var(--bad)}
 .need span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
@@ -171,7 +172,7 @@ button{font:inherit;color:inherit}
 #mini{position:fixed;right:12px;bottom:12px;padding:6px;line-height:0}
 #mini canvas{width:168px;height:168px;cursor:crosshair;image-rendering:pixelated;display:block}
 #hint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);color:#f4ecd6;font:500 13px/1.3 var(--ui);text-shadow:0 1px 2px #000;text-align:center;pointer-events:none;transition:opacity 1.2s}
-#veil{position:fixed;inset:0;background:#17202e;color:var(--vellum);display:flex;align-items:center;justify-content:center;text-align:center;font:500 19px/1.4 var(--text);z-index:9;padding:24px}
+#veil{position:fixed;inset:0;background:#07090d;color:var(--vellum);display:flex;align-items:center;justify-content:center;text-align:center;font:500 19px/1.4 var(--text);z-index:9;padding:24px}
 #veil b{display:block;font:700 34px/1.1 var(--display);letter-spacing:.08em;margin-bottom:8px}
 #ask{position:fixed;inset:0;background:rgba(10,14,22,.55);display:none;align-items:center;justify-content:center;z-index:8}
 #ask.on{display:flex}
@@ -1144,7 +1145,7 @@ catch (e) { $('#veilText').textContent = 'Браузер не дал включ�
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
-const scene = new THREE.Scene(); scene.background = C(0xa9c8e6);
+const scene = new THREE.Scene(); scene.background = C(0x5f6a73); scene.fog = new THREE.Fog(0x5f6a73, 300, 380);
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900);
 const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
 const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x6b5a3c, 1.5);
@@ -1163,9 +1164,9 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize);
 
 // ---------- свет по часам ----------
-const KEYS = [ // час, солнце, сила, небо, земля, сила полусферы, фон
-  [0, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [4.6, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [5.8, 0xffa56a, 1.5, 0x8fa3c8, 0x4a3f38, 1.0, 0xd89a78], [7.5, 0xffe2b8, 2.6, 0xb5d0f5, 0x6b5a3c, 1.35, 0x9cc4e6],
-  [12, 0xfff3de, 3.1, 0xbfd9ff, 0x6b5a3c, 1.5, 0xa9c8e6], [16.5, 0xffe6c0, 2.8, 0xbcd4f5, 0x6b5a3c, 1.4, 0xa3c2e2], [18.6, 0xff9a5c, 1.7, 0x9a94b8, 0x4a3f38, 1.05, 0xe09a70], [20, 0x9a8fd0, 0.7, 0x3a4675, 0x1a1c2c, 0.8, 0x2a2f5a], [21.2, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [24, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730]
+const KEYS = [ // час, солнце, сила, небо, земля, сила полусферы, фон и туман
+  [0, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d], [4.6, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d], [5.8, 0xff9a5a, 1.1, 0x6b7896, 0x3a322c, 0.8, 0x43383f], [7.5, 0xffdcae, 2.4, 0x9aa9bd, 0x4f463a, 1.2, 0x56606a],
+  [12, 0xfff0d8, 2.9, 0xa9b6c6, 0x554a3c, 1.35, 0x5f6a73], [16.5, 0xffe0b4, 2.6, 0xa3aebf, 0x554a3c, 1.25, 0x5b656e], [18.6, 0xff8748, 1.3, 0x7a7594, 0x3a312c, 0.8, 0x4a3840], [20, 0x8a82c8, 0.5, 0x2a3358, 0x10121c, 0.6, 0x10142a], [21.2, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d], [24, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d]
 ].map(k => [k[0], C(k[1]), k[2], C(k[3]), C(k[4]), k[5], C(k[6])]);
 let nightF = 0;
 function setLight(hr) {
@@ -1180,8 +1181,8 @@ function setLight(hr) {
 }
 
 // ---------- цвета земли ----------
-const P = { grassS: C(0x6fa046), grassU: C(0x5f9440), grassA: C(0x9a9448), snow: C(0xe9eef2), forest: C(0x3f6f35), forestA: C(0x7a6a34), road: C(0xb09468), square: C(0xa59c88), yard: C(0x9a8f78), grave: C(0x5f7f4a), rock: C(0x8d8b86), rock2: C(0x6f6d6a), water: C(0x3f7fa6), water2: C(0x2f6690), ice: C(0xb9d3e0), pasture: C(0x86b055), bridge: C(0x7a5a38), earth: C(0x6b5238), build: C(0x8a7a5e),
-  soil: C(0x6a4a30), sown: C(0x59402a), shoots: C(0x7d8f45), green: C(0x4f9a35), gold: C(0xd9b34a), stubble: C(0xb39a5a), fallow: C(0x7f8448), plowed: C(0x5f432b) };
+const P = { grassS: C(0x5f7f3e), grassU: C(0x526f38), grassA: C(0x7d7840), snow: C(0xd5dde4), forest: C(0x2e4a2a), forestA: C(0x5d5230), road: C(0x86705a), square: C(0x8a8780), yard: C(0x7d7362), grave: C(0x4a5f3c), rock: C(0x7c7b78), rock2: C(0x5e5d5b), water: C(0x29536a), water2: C(0x1c3f56), ice: C(0xa9c0cc), pasture: C(0x6d8c48), bridge: C(0x5f4630), earth: C(0x4f3e2c), build: C(0x6f6350),
+  soil: C(0x58402b), sown: C(0x4a3625), shoots: C(0x6a7a3e), green: C(0x4a7f33), gold: C(0xc09a3e), stubble: C(0x9a8650), fallow: C(0x6d7240), plowed: C(0x4d3825) };
 const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
 function seasonF() { const d = (S.t / DAY) % 28; return { d, snow: d >= 21 ? Math.min(1, (d - 21) / 1.5) : d < 1.2 && S.t > DAY * 2 ? 1 - d / 1.2 : 0, autumn: d >= 13 && d < 21.5 ? Math.min(1, (d - 13) / 2.5) : 0 }; }
 let fieldOf = null;
@@ -1209,11 +1210,14 @@ function tileColor(x, y, sf, out) {
 }
 
 // ---------- ландшафт ----------
-let terrain = null, topCount = 0;
+let terrain = null, topCount = 0, tOrd = null, tCls = null; const REAL = {}, WHITE = new THREE.Color(1, 1, 1);
 function buildTerrain() {
   if (terrain) { world.remove(terrain); terrain.geometry.dispose(); }
   indexFields(); const pos = [], nor = [], col = [], tt = S.tt, th = S.th;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const h = hOf(th[y * W + x]); pos.push(x, h, y, x, h, y + 1, x + 1, h, y + 1, x, h, y, x + 1, h, y + 1, x + 1, h, y); for (let k = 0; k < 6; k++) { nor.push(0, 1, 0); col.push(1, 1, 1); } }
+  const cls = t => (t === T.GRASS || t === T.FOREST || t === T.PASTURE || t === T.GRAVE) ? 0 : (t === T.SQUARE || t === T.ROCK) ? 1 : (t === T.ROAD || t === T.YARD || t === T.BUILD || t === T.WALL || t === T.BRIDGE) ? 2 : 3;
+  const cnt = [0, 0, 0, 0], at = [0, 0, 0, 0]; for (let i = 0; i < W * H; i++) cnt[cls(tt[i])]++; for (let c = 1; c < 4; c++) at[c] = at[c - 1] + cnt[c - 1]; const start = at.slice();
+  tOrd = new Int32Array(W * H); tCls = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const c = cls(tt[i]), s = at[c]++; tOrd[s] = i; tCls[s] = c; }
+  for (let s = 0; s < W * H; s++) { const i = tOrd[s], x = i % W, y = (i / W) | 0, h = hOf(th[i]); pos.push(x, h, y, x, h, y + 1, x + 1, h, y + 1, x, h, y, x + 1, h, y + 1, x + 1, h, y); for (let k = 0; k < 6; k++) { nor.push(0, 1, 0); col.push(1, 1, 1); } }
   topCount = W * H * 6;
   const side = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, nz, c) => { pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz); for (let k = 0; k < 6; k++) { nor.push(nx, 0, nz); col.push(c.r, c.g, c.b); } };
   const earth = P.earth, rock = P.rock2.clone().multiplyScalar(0.8), bank = C(0x4a5a4a);
@@ -1225,12 +1229,14 @@ function buildTerrain() {
     n = nh(x, y + 1); if (n < h - 0.001) side(x + 1, h, y + 1, x, h, y + 1, x, n, y + 1, x + 1, n, y + 1, 0, 1, c);
     n = nh(x, y - 1); if (n < h - 0.001) side(x, h, y, x + 1, h, y, x + 1, n, y, x, n, y, 0, -1, c);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  terrain = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); terrain.receiveShadow = true; world.add(terrain); colorTerrain();
+  const uv = new Float32Array(pos.length / 3 * 2); for (let k = 0, n = pos.length / 3; k < n; k++) { const px = pos[k * 3], py = pos[k * 3 + 1], pz = pos[k * 3 + 2]; if (k < topCount) { uv[k * 2] = px / 6; uv[k * 2 + 1] = pz / 6; } else { uv[k * 2] = (px + pz) / 3; uv[k * 2 + 1] = py / 3; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  for (let c = 0; c < 4; c++) if (cnt[c]) g.addGroup(start[c] * 6, cnt[c] * 6, c); g.addGroup(topCount, pos.length / 3 - topCount, 4);
+  terrain = new THREE.Mesh(g, TERR); terrain.receiveShadow = true; world.add(terrain); colorTerrain();
 }
 function colorTerrain() {
   const sf = seasonF(), a = terrain.geometry.attributes.color, arr = a.array; let o = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { tileColor(x, y, sf, tmpC); for (let k = 0; k < 6; k++) { arr[o++] = tmpC.r; arr[o++] = tmpC.g; arr[o++] = tmpC.b; } }
+  for (let s = 0; s < W * H; s++) { const i = tOrd[s]; tileColor(i % W, (i / W) | 0, sf, tmpC); if (REAL[tCls[s]]) tmpC.lerp(WHITE, 0.45).multiplyScalar(1.55); for (let k = 0; k < 6; k++) { arr[o++] = tmpC.r; arr[o++] = tmpC.g; arr[o++] = tmpC.b; } }
   a.needsUpdate = true;
 }
 
@@ -1270,8 +1276,9 @@ const L = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c, flat
 const M = { plaster: L(0xdccfae), daub: L(0xc9b78c), timber: L(0x5a4332), wood: L(0x8a6a48), woodD: L(0x6a4f36), stone: L(0xb3ada0), stoneL: L(0xc9c3b4), stoneD: L(0x8f8a80), door: L(0x3f2d20), gold: L(0xd9b23a), white: L(0xe9e2d0), fire: new THREE.MeshBasicMaterial({ color: 0xffa040 }), iron: L(0x4a4a50), cloth: [L(0x9c2a1c), L(0x2a4b86), L(0xc9a02e), L(0x4d7a3a)], banner: new THREE.MeshLambertMaterial({ color: 0x9c2a1c, side: THREE.DoubleSide }) };
 const ROOF = { thatch: 0xc2a45c, thatchD: 0x9a8248, tile: 0xa5482f, tileD: 0x8a3f2c, slate: 0x56606e, slateD: 0x4a4f5a };
 const roofMats = {}; for (const k in ROOF) { roofMats[k] = L(ROOF[k]); roofMats[k].userData.base = C(ROOF[k]); }
-function box(w, h, d, m, x, y, z) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x || 0, y || 0, z || 0); b.castShadow = true; b.receiveShadow = true; return b; }
-function gable(w, h, d) { const g = new THREE.BufferGeometry(), x = w / 2, z = d / 2; g.setAttribute('position', new THREE.Float32BufferAttribute([-x, 0, z, x, 0, z, x, h, 0, -x, 0, z, x, h, 0, -x, h, 0, x, 0, -z, -x, 0, -z, -x, h, 0, x, 0, -z, -x, h, 0, x, h, 0, -x, 0, -z, -x, 0, z, -x, h, 0, x, 0, z, x, 0, -z, x, h, 0], 3)); g.computeVertexNormals(); return g; }
+const BSU = [2, 2, 0, 0, 0, 0], BSV = [1, 1, 2, 2, 1, 1];
+function box(w, h, d, m, x, y, z) { const gm = new THREE.BoxGeometry(w, h, d), uv = gm.attributes.uv, sz = [w, h, d]; for (let i = 0; i < 24; i++) { const f = i >> 2; uv.setXY(i, uv.getX(i) * sz[BSU[f]], uv.getY(i) * sz[BSV[f]]); } const b = new THREE.Mesh(gm, m); b.position.set(x || 0, y || 0, z || 0); b.castShadow = true; b.receiveShadow = true; return b; }
+function gable(w, h, d) { const g = new THREE.BufferGeometry(), x = w / 2, z = d / 2; g.setAttribute('position', new THREE.Float32BufferAttribute([-x, 0, z, x, 0, z, x, h, 0, -x, 0, z, x, h, 0, -x, h, 0, x, 0, -z, -x, 0, -z, -x, h, 0, x, 0, -z, -x, h, 0, x, h, 0, -x, 0, -z, -x, 0, z, -x, h, 0, x, 0, z, x, 0, -z, x, h, 0], 3)); const p = g.attributes.position, sl = Math.hypot(h, z) / h, uv = new Float32Array(36); for (let i = 0; i < 18; i++) { if (i < 12) { uv[i * 2] = p.getX(i); uv[i * 2 + 1] = p.getY(i) * sl; } else { uv[i * 2] = p.getZ(i); uv[i * 2 + 1] = p.getY(i); } } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; }
 function house(g, o) { // дверь смотрит на +z
   g.add(box(o.w, o.h, o.d, o.wall, 0, o.h / 2, 0));
   const r = new THREE.Mesh(o.ridgeZ ? gable(o.d + 0.35, o.rh, o.w + 0.35) : gable(o.w + 0.35, o.rh, o.d + 0.35), o.roof); if (o.ridgeZ) r.rotation.y = Math.PI / 2; r.position.y = o.h; r.castShadow = true; r.receiveShadow = true; g.add(r);
@@ -1348,10 +1355,67 @@ function buildStatics() {
   sheepSt = []; for (let i = 0; i < 14; i++) sheepSt.push({ x: pa.x + 0.6 + hash(i, 1, 5) * (pa.w - 1.2), z: pa.y + 0.6 + hash(i, 2, 5) * (pa.h - 1.2), tx: 0, tz: 0, w: 0, r: 0, y: py }); sheepSt.forEach(s => { s.tx = s.x; s.tz = s.z; });
   // костёр и фонарь таверны
   bonfire = new THREE.Group(); const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 6), M.fire); f1.position.y = 0.65; bonfire.add(f1); bonfire.add(box(1.0, 0.16, 0.2, M.timber, 0, 0.08, 0)); bonfire.add(box(0.2, 0.16, 1.0, M.timber, 0, 0.08, 0)); const pl = new THREE.PointLight(0xff8a3a, 60, 16, 1.6); pl.position.y = 1.2; bonfire.add(pl); bonfire.position.set(42.5, hOf(1), 55.2); bonfire.visible = false; bGroup.add(bonfire);
-  const tv = S.blds[S.tavern]; lamp = new THREE.PointLight(0xffb060, 0, 9, 1.6); lamp.position.set(tv.dx + 0.5, hOf(1) + 1.3, tv.dy + 0.5); bGroup.add(lamp);
+  const tv = S.blds[S.tavern]; lamp = new THREE.PointLight(0xffb060, 0, 9, 1.6); lamp.position.set(tv.dx + 0.5, hOf(1) + 1.3, tv.dy + 0.5); bGroup.add(lamp); buildTorches();
 }
 function updateGraves() { const gr = S.grave, gy = hOf(S.th[gr.y * W + gr.x]), d = new THREE.Object3D(), n = Math.min(160, 9 + S.graves); for (let k = 0; k < n; k++) { const kk = k % 56; d.position.set(gr.x + 0.6 + (kk % 8) * 0.8 + hash(k, 1, 7) * 0.15, gy + 0.2, gr.y + 0.6 + Math.floor(kk / 8) * 0.62); d.rotation.set(0, (hash(k, 2, 7) - 0.5) * 0.4, (hash(k, 3, 7) - 0.5) * 0.12); d.updateMatrix(); graves.setMatrixAt(k, d.matrix); } graves.count = n; graves.instanceMatrix.needsUpdate = true; }
 function snowRoofs() { const s = seasonF().snow; for (const k in roofMats) { const m = roofMats[k]; m.color.copy(m.userData.base).lerp(P.snow, s * 0.8); } }
+
+// ---------- мрачная готика: фактуры, туман, огни ----------
+function gritTex(n, rep, draw) { const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); draw(g, n); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(rep, rep); return t; }
+const gray = (v, a) => 'rgba(' + (v | 0) + ',' + (v | 0) + ',' + (v | 0) + ',' + (a === undefined ? 1 : a) + ')';
+function speck(g, n, count, lo, hi, a, seed, smax) { for (let i = 0; i < count; i++) { g.fillStyle = gray(lo + hash(i, seed, 1) * (hi - lo), a); const s = 1 + hash(i, seed, 2) * (smax || 3); g.fillRect(hash(i, seed, 3) * n, hash(i, seed, 4) * n, s, s * (0.6 + hash(i, seed, 5))); } }
+function blots(g, n, count, seed, a) { for (let i = 0; i < count; i++) { const x = hash(i, seed, 6) * n, y = hash(i, seed, 7) * n, r = n * (0.05 + hash(i, seed, 8) * 0.14), dark = hash(i, seed, 9) < 0.6; for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, dark ? 'rgba(20,18,14,' + a + ')' : 'rgba(255,250,235,' + a * 0.7 + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); } } }
+const TX = {
+  ground: gritTex(512, 1, (g, n) => { g.fillStyle = gray(206); g.fillRect(0, 0, n, n); blots(g, n, 46, 41, 0.34); speck(g, n, 5200, 70, 255, 0.2, 42, 3); speck(g, n, 900, 30, 90, 0.26, 43, 2); }),
+  stone: gritTex(256, 0.42, (g, n) => { g.fillStyle = gray(60); g.fillRect(0, 0, n, n); for (let r = 0; r < 8; r++) { let x = -hash(r, 3, 50) * 40; while (x < n) { const w = 34 + hash(r, x | 0, 51) * 44; g.fillStyle = gray(150 + hash(r, x | 0, 52) * 90); g.fillRect(x + 1.5, r * 32 + 1.5, w - 3, 29); x += w; } } blots(g, n, 18, 53, 0.22); speck(g, n, 1500, 40, 240, 0.2, 54, 3); }),
+  wood: gritTex(256, 0.5, (g, n) => { for (let i = 0; i < 8; i++) { g.fillStyle = gray(150 + hash(i, 1, 60) * 80); g.fillRect(i * 32, 0, 32, n); g.fillStyle = gray(20, 0.6); g.fillRect(i * 32, 0, 2, n); } for (let i = 0; i < 520; i++) { g.fillStyle = gray(hash(i, 2, 61) < 0.5 ? 40 : 235, 0.16); g.fillRect(hash(i, 3, 62) * n, hash(i, 4, 63) * n, 1.5, 14 + hash(i, 5, 64) * 60); } blots(g, n, 10, 65, 0.2); }),
+  plaster: gritTex(256, 0.36, (g, n) => { g.fillStyle = gray(214); g.fillRect(0, 0, n, n); blots(g, n, 30, 70, 0.3); speck(g, n, 1800, 90, 255, 0.16, 71, 3); g.strokeStyle = gray(30, 0.42); g.lineWidth = 1.2; for (let i = 0; i < 7; i++) { let x = hash(i, 1, 72) * n, y = hash(i, 2, 72) * n; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 7; k++) { x += (hash(i, k, 73) - 0.5) * 30; y += 8 + hash(i, k, 74) * 16; g.lineTo(x, y); } g.stroke(); } }),
+  roof: gritTex(256, 0.55, (g, n) => { g.fillStyle = gray(40); g.fillRect(0, 0, n, n); for (let r = 0; r < 8; r++) { let x = -hash(r, 5, 80) * 30; while (x < n) { const w = 20 + hash(r, x | 0, 81) * 18; g.fillStyle = gray(140 + hash(r, x | 0, 82) * 100); g.fillRect(x + 1, r * 32 + 5, w - 2, 27); x += w; } g.fillStyle = gray(0, 0.5); g.fillRect(0, r * 32, n, 5); } speck(g, n, 900, 30, 250, 0.18, 83, 3); }),
+  thatch: gritTex(256, 0.6, (g, n) => { g.fillStyle = gray(178); g.fillRect(0, 0, n, n); for (let i = 0; i < 2600; i++) { g.fillStyle = gray(hash(i, 1, 90) < 0.55 ? 60 + hash(i, 2, 90) * 60 : 225, 0.3); g.fillRect(hash(i, 3, 91) * n, hash(i, 4, 92) * n, 1.4, 8 + hash(i, 5, 93) * 22); } for (let r = 0; r < 5; r++) { const gr = g.createLinearGradient(0, r * 51.2, 0, r * 51.2 + 12); gr.addColorStop(0, gray(0, 0.55)); gr.addColorStop(1, gray(0, 0)); g.fillStyle = gr; g.fillRect(0, r * 51.2, n, 12); } })
+};
+for (const k of ['plaster', 'daub', 'white']) { M[k].map = TX.plaster; M[k].color.multiplyScalar(0.86); }
+for (const k of ['stone', 'stoneL', 'stoneD']) { M[k].map = TX.stone; M[k].color.multiplyScalar(0.92); }
+for (const k of ['timber', 'wood', 'woodD', 'door']) M[k].map = TX.wood;
+for (const k in roofMats) { const m = roofMats[k]; m.map = k.startsWith('thatch') ? TX.thatch : TX.roof; m.userData.base.multiplyScalar(k.startsWith('thatch') ? 0.82 : 0.9); m.color.copy(m.userData.base); }
+const TERR = [0, 1, 2, 3, 4].map(() => new THREE.MeshLambertMaterial({ vertexColors: true, map: TX.ground }));
+// фактуры, нарисованные для игры в Higgsfield: сервер отдаёт их со своего адреса; если их нет, остаются процедурные
+function loadRealTex() {
+  const L = new THREE.TextureLoader(), get = (name, rep, fn) => L.load('/tex/' + name + '.webp', t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(rep, rep); fn(t); }, undefined, () => { });
+  const mats = (keys, k) => t => { for (const n of keys) { const m = M[n]; m.map = t; m.color.lerp(WHITE, k); m.needsUpdate = true; } };
+  const roofs = keys => t => { for (const n of keys) { const m = roofMats[n]; m.map = t; m.userData.base.lerp(WHITE, 0.62); m.needsUpdate = true; } if (S) snowRoofs(); };
+  const ground = i => t => { TERR[i].map = t; TERR[i].needsUpdate = true; REAL[i] = true; if (terrain) colorTerrain(); };
+  get('plaster', 0.45, mats(['plaster', 'daub', 'white'], 0.66)); get('stone', 0.4, mats(['stone', 'stoneL', 'stoneD'], 0.66)); get('wood', 0.5, mats(['timber', 'wood', 'woodD', 'door'], 0.5));
+  get('thatch', 0.5, roofs(['thatch', 'thatchD'])); get('slate', 0.5, roofs(['slate', 'slateD'])); get('tile', 0.5, roofs(['tile', 'tileD']));
+  get('grass', 2, ground(0)); get('cobble', 2.4, ground(1)); get('dirt', 2, ground(2));
+}
+if (ONLINE) loadRealTex();
+
+const heroLight = new THREE.PointLight(0xffa860, 0, 16, 1.5); scene.add(heroLight);
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(0.25, 'rgba(255,150,60,.55)'); gr.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+let torches = [];
+function buildTorches() {
+  torches = []; const sq = S.spots.square, put = (x, z, power, lit) => {
+    const y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+    g.add(box(0.09, 1.25, 0.09, M.timber, 0, 0.62, 0)); const cup = box(0.24, 0.1, 0.24, M.iron, 0, 1.28, 0); g.add(cup);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 5), M.fire); flame.position.y = 1.5; g.add(flame);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); glow.position.y = 1.52; glow.scale.setScalar(1.7); g.add(glow);
+    let light = null; if (lit) { light = new THREE.PointLight(0xff9a48, 0, 11, 1.5); light.position.y = 1.7; g.add(light); }
+    bGroup.add(g); torches.push({ flame, glow, light, power, p: x * 1.7 + z });
+  };
+  let cx = 0, cz = 0; for (const p of sq) { cx += p[0]; cz += p[1]; } cx = cx / sq.length + 0.5; cz = cz / sq.length + 0.5;
+  put(cx - 3.4, cz - 2.6, 20, true); put(cx + 3.6, cz + 2.8, 20, true); put(cx + 3.6, cz - 2.6, 0, false); put(cx - 3.4, cz + 2.8, 0, false);
+  const gate = S.spots.gate && S.spots.gate[0]; if (gate) { put(gate[0] - 1.2, gate[1] + 1.4, 18, true); put(gate[0] + 2.2, gate[1] + 1.4, 0, false); }
+  const ch = S.blds[S.churchB]; put(ch.dx + 1.6, ch.dy + 0.9, 16, true);
+  for (let i = 2; i < S.setts.length; i++) { const st = S.setts[i]; let x = st.cx + 0.5, z = st.cy + 0.5; for (let k = 0; k < 12 && (S.tt[Math.floor(z) * W + Math.floor(x)] === T.BUILD || S.tt[Math.floor(z) * W + Math.floor(x)] === T.WATER); k++) x += 1; put(x, z, 14, i < 5); }
+}
+function gothFrame(dt, time) {
+  const d = 320; scene.fog.color.copy(scene.background); scene.fog.near = d - 12 / cam.zoom; scene.fog.far = d + 66 / cam.zoom;
+  const me = S.agents[S.player]; let hx = cam.x, hz = cam.z, mine = false;
+  if (me && me.alive && !me.away && !me.inside && RX[me.id] !== undefined) { hx = RX[me.id]; hz = RZ[me.id]; mine = true; }
+  const fl = 0.93 + Math.sin(time * 11) * 0.045 + Math.sin(time * 23.7) * 0.025, r = mine ? 15 : clamp(22 / cam.zoom, 12, 36);
+  heroLight.position.set(hx, groundY(hx, hz) + 2.4, hz); heroLight.distance = r; heroLight.intensity = (0.1 + nightF * 0.9) * fl * (mine ? 30 : 13 * r / 12);
+  for (const t of torches) { const f = 0.84 + 0.16 * Math.sin(time * 9.3 + t.p) * Math.sin(time * 5.1 + t.p * 2); if (t.light) t.light.intensity = nightF * t.power * f; t.glow.material.opacity = (0.3 + nightF * 0.7) * f; t.glow.scale.setScalar(1.2 + nightF * 1.3); t.flame.scale.y = 0.9 + 0.3 * f; }
+}
 
 // ---------- жители ----------
 const CAP = 1536; let slotN = 0;
@@ -1665,7 +1729,7 @@ function tick(dt) {
   if (S.fx.length) handleFx();
   const hr = (S.t % DAY + (speed ? acc : 0)) / 60; keyCam(dt);
   const f = S.agents[cam.follow]; if (f && f.alive && !f.away) { const k = Math.min(1, dt * 4); cam.x += (f.x - cam.x) * k; cam.z += (f.y - cam.z) * k; }
-  placeCamera(); setLight(hr);
+  placeCamera(); setLight(hr); gothFrame(dt, clock);
   const tint = Math.floor(S.t / 180); if (tint !== lastTint) { lastTint = tint; colorTerrain(); colorTrees(); snowRoofs(); paintPeople(); buildMini(); }
   const day = Sim.dayOf(S); if (day !== lastDay) { if (lastDay >= 0) saveWorld(); lastDay = day; }
   drawPeople(speed ? acc : 1, clock, dt);

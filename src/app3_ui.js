@@ -120,7 +120,7 @@ function tick(dt) {
   if (S.fx.length) handleFx();
   const hr = (S.t % DAY + (speed ? acc : 0)) / 60; keyCam(dt);
   const f = S.agents[cam.follow]; if (f && f.alive && !f.away) { const k = Math.min(1, dt * 4); cam.x += (f.x - cam.x) * k; cam.z += (f.y - cam.z) * k; }
-  placeCamera(); setLight(hr);
+  placeCamera(); setLight(hr); gothFrame(dt, clock);
   const tint = Math.floor(S.t / 180); if (tint !== lastTint) { lastTint = tint; colorTerrain(); colorTrees(); snowRoofs(); paintPeople(); buildMini(); }
   const day = Sim.dayOf(S); if (day !== lastDay) { if (lastDay >= 0) saveWorld(); lastDay = day; }
   drawPeople(speed ? acc : 1, clock, dt);

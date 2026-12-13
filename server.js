@@ -147,12 +147,31 @@ setInterval(() => {
 // ---------- http + websocket ----------
 const pub = f => path.join(__dirname, 'public', f);
 const files = {}; for (const [url, f, type, cache] of [['/', 'index.html', 'text/html; charset=utf-8', 'no-cache'], ['/three.module.min.js', 'three.module.min.js', 'text/javascript; charset=utf-8', 'public, max-age=86400']]) { const raw = fs.readFileSync(pub(f)); files[url] = { raw, gz: zlib.gzipSync(raw, { level: 9 }), type, cache }; }
+// фактуры: сервер сам забирает картинки по списку из textures.json, ужимает и отдаёт со своего адреса
+const TEX = {}, TEX_SRC = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'textures.json'), 'utf8')); } catch (e) { return {}; } })();
+let sharp = null; try { sharp = require('sharp'); } catch (e) { console.log('sharp недоступен — остаются процедурные фактуры'); }
+async function fetchTextures(round) {
+  if (!sharp) return; let missing = 0;
+  for (const name of Object.keys(TEX_SRC)) {
+    if (TEX[name] || !/^[a-z]{2,16}$/.test(name)) continue;
+    try {
+      const dir = path.join(__dirname, 'public', 'tex', name + '.webp'); let buf = null;
+      if (fs.existsSync(dir)) buf = fs.readFileSync(dir);
+      else { const r = await fetch(TEX_SRC[name], { signal: AbortSignal.timeout(25000) }); if (!r.ok) throw new Error('HTTP ' + r.status); const raw = Buffer.from(await r.arrayBuffer()); if (raw.length > 30e6) throw new Error('слишком большой файл'); buf = await sharp(raw).resize(512, 512, { fit: 'cover' }).webp({ quality: 80 }).toBuffer(); }
+      TEX[name] = buf;
+    } catch (e) { missing++; console.log('фактура', name, 'не получена:', e.message); }
+  }
+  console.log('фактур готово:', Object.keys(TEX).length, 'из', Object.keys(TEX_SRC).length);
+  if (missing && round < 6) setTimeout(() => fetchTextures(round + 1), 300000);
+}
+fetchTextures(0);
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' ws: wss:; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
 const server = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, SEC); return res.end(); }
   if (url === '/healthz') { res.writeHead(200, Object.assign({ 'Content-Type': 'text/plain' }, SEC)); return res.end('ok'); }
   if (url === '/stats') { let pop = 0; for (const a of S.agents) if (a.alive) pop++; res.writeHead(200, Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, SEC)); return res.end(JSON.stringify({ day: Sim.dayOf(S), date: Sim.dateStr(S), pop, online: online(), heroes: heroOwner.size, pace: PACE })); }
+  const tm = /^\/tex\/([a-z]{2,16})\.webp$/.exec(url); if (tm) { const b = TEX[tm[1]]; if (!b) { res.writeHead(404, SEC); return res.end(); } res.writeHead(200, Object.assign({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=3600', 'Content-Length': b.length }, SEC)); return res.end(req.method === 'HEAD' ? undefined : b); }
   const f = files[url === '/index.html' ? '/' : url]; if (!f) { res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SEC)); return res.end('Здесь ничего нет.'); }
   const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''), body = gz ? f.gz : f.raw;
   res.writeHead(200, Object.assign({ 'Content-Type': f.type, 'Cache-Control': f.cache, 'Content-Length': body.length, 'Vary': 'Accept-Encoding' }, gz ? { 'Content-Encoding': 'gzip' } : {}, SEC));

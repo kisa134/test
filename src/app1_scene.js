@@ -16,7 +16,7 @@ catch (e) { $('#veilText').textContent = 'Браузер не дал включ�
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
-const scene = new THREE.Scene(); scene.background = C(0xa9c8e6);
+const scene = new THREE.Scene(); scene.background = C(0x5f6a73); scene.fog = new THREE.Fog(0x5f6a73, 300, 380);
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900);
 const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
 const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x6b5a3c, 1.5);
@@ -35,9 +35,9 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize);
 
 // ---------- свет по часам ----------
-const KEYS = [ // час, солнце, сила, небо, земля, сила полусферы, фон
-  [0, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [4.6, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [5.8, 0xffa56a, 1.5, 0x8fa3c8, 0x4a3f38, 1.0, 0xd89a78], [7.5, 0xffe2b8, 2.6, 0xb5d0f5, 0x6b5a3c, 1.35, 0x9cc4e6],
-  [12, 0xfff3de, 3.1, 0xbfd9ff, 0x6b5a3c, 1.5, 0xa9c8e6], [16.5, 0xffe6c0, 2.8, 0xbcd4f5, 0x6b5a3c, 1.4, 0xa3c2e2], [18.6, 0xff9a5c, 1.7, 0x9a94b8, 0x4a3f38, 1.05, 0xe09a70], [20, 0x9a8fd0, 0.7, 0x3a4675, 0x1a1c2c, 0.8, 0x2a2f5a], [21.2, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [24, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730]
+const KEYS = [ // час, солнце, сила, небо, земля, сила полусферы, фон и туман
+  [0, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d], [4.6, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d], [5.8, 0xff9a5a, 1.1, 0x6b7896, 0x3a322c, 0.8, 0x43383f], [7.5, 0xffdcae, 2.4, 0x9aa9bd, 0x4f463a, 1.2, 0x56606a],
+  [12, 0xfff0d8, 2.9, 0xa9b6c6, 0x554a3c, 1.35, 0x5f6a73], [16.5, 0xffe0b4, 2.6, 0xa3aebf, 0x554a3c, 1.25, 0x5b656e], [18.6, 0xff8748, 1.3, 0x7a7594, 0x3a312c, 0.8, 0x4a3840], [20, 0x8a82c8, 0.5, 0x2a3358, 0x10121c, 0.6, 0x10142a], [21.2, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d], [24, 0x7f93c8, 0.3, 0x1c2745, 0x0b0d16, 0.5, 0x05070d]
 ].map(k => [k[0], C(k[1]), k[2], C(k[3]), C(k[4]), k[5], C(k[6])]);
 let nightF = 0;
 function setLight(hr) {
@@ -52,8 +52,8 @@ function setLight(hr) {
 }
 
 // ---------- цвета земли ----------
-const P = { grassS: C(0x6fa046), grassU: C(0x5f9440), grassA: C(0x9a9448), snow: C(0xe9eef2), forest: C(0x3f6f35), forestA: C(0x7a6a34), road: C(0xb09468), square: C(0xa59c88), yard: C(0x9a8f78), grave: C(0x5f7f4a), rock: C(0x8d8b86), rock2: C(0x6f6d6a), water: C(0x3f7fa6), water2: C(0x2f6690), ice: C(0xb9d3e0), pasture: C(0x86b055), bridge: C(0x7a5a38), earth: C(0x6b5238), build: C(0x8a7a5e),
-  soil: C(0x6a4a30), sown: C(0x59402a), shoots: C(0x7d8f45), green: C(0x4f9a35), gold: C(0xd9b34a), stubble: C(0xb39a5a), fallow: C(0x7f8448), plowed: C(0x5f432b) };
+const P = { grassS: C(0x5f7f3e), grassU: C(0x526f38), grassA: C(0x7d7840), snow: C(0xd5dde4), forest: C(0x2e4a2a), forestA: C(0x5d5230), road: C(0x86705a), square: C(0x8a8780), yard: C(0x7d7362), grave: C(0x4a5f3c), rock: C(0x7c7b78), rock2: C(0x5e5d5b), water: C(0x29536a), water2: C(0x1c3f56), ice: C(0xa9c0cc), pasture: C(0x6d8c48), bridge: C(0x5f4630), earth: C(0x4f3e2c), build: C(0x6f6350),
+  soil: C(0x58402b), sown: C(0x4a3625), shoots: C(0x6a7a3e), green: C(0x4a7f33), gold: C(0xc09a3e), stubble: C(0x9a8650), fallow: C(0x6d7240), plowed: C(0x4d3825) };
 const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
 function seasonF() { const d = (S.t / DAY) % 28; return { d, snow: d >= 21 ? Math.min(1, (d - 21) / 1.5) : d < 1.2 && S.t > DAY * 2 ? 1 - d / 1.2 : 0, autumn: d >= 13 && d < 21.5 ? Math.min(1, (d - 13) / 2.5) : 0 }; }
 let fieldOf = null;
@@ -81,11 +81,14 @@ function tileColor(x, y, sf, out) {
 }
 
 // ---------- ландшафт ----------
-let terrain = null, topCount = 0;
+let terrain = null, topCount = 0, tOrd = null, tCls = null; const REAL = {}, WHITE = new THREE.Color(1, 1, 1);
 function buildTerrain() {
   if (terrain) { world.remove(terrain); terrain.geometry.dispose(); }
   indexFields(); const pos = [], nor = [], col = [], tt = S.tt, th = S.th;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const h = hOf(th[y * W + x]); pos.push(x, h, y, x, h, y + 1, x + 1, h, y + 1, x, h, y, x + 1, h, y + 1, x + 1, h, y); for (let k = 0; k < 6; k++) { nor.push(0, 1, 0); col.push(1, 1, 1); } }
+  const cls = t => (t === T.GRASS || t === T.FOREST || t === T.PASTURE || t === T.GRAVE) ? 0 : (t === T.SQUARE || t === T.ROCK) ? 1 : (t === T.ROAD || t === T.YARD || t === T.BUILD || t === T.WALL || t === T.BRIDGE) ? 2 : 3;
+  const cnt = [0, 0, 0, 0], at = [0, 0, 0, 0]; for (let i = 0; i < W * H; i++) cnt[cls(tt[i])]++; for (let c = 1; c < 4; c++) at[c] = at[c - 1] + cnt[c - 1]; const start = at.slice();
+  tOrd = new Int32Array(W * H); tCls = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const c = cls(tt[i]), s = at[c]++; tOrd[s] = i; tCls[s] = c; }
+  for (let s = 0; s < W * H; s++) { const i = tOrd[s], x = i % W, y = (i / W) | 0, h = hOf(th[i]); pos.push(x, h, y, x, h, y + 1, x + 1, h, y + 1, x, h, y, x + 1, h, y + 1, x + 1, h, y); for (let k = 0; k < 6; k++) { nor.push(0, 1, 0); col.push(1, 1, 1); } }
   topCount = W * H * 6;
   const side = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, nz, c) => { pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz); for (let k = 0; k < 6; k++) { nor.push(nx, 0, nz); col.push(c.r, c.g, c.b); } };
   const earth = P.earth, rock = P.rock2.clone().multiplyScalar(0.8), bank = C(0x4a5a4a);
@@ -97,12 +100,14 @@ function buildTerrain() {
     n = nh(x, y + 1); if (n < h - 0.001) side(x + 1, h, y + 1, x, h, y + 1, x, n, y + 1, x + 1, n, y + 1, 0, 1, c);
     n = nh(x, y - 1); if (n < h - 0.001) side(x, h, y, x + 1, h, y, x + 1, n, y, x, n, y, 0, -1, c);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  terrain = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); terrain.receiveShadow = true; world.add(terrain); colorTerrain();
+  const uv = new Float32Array(pos.length / 3 * 2); for (let k = 0, n = pos.length / 3; k < n; k++) { const px = pos[k * 3], py = pos[k * 3 + 1], pz = pos[k * 3 + 2]; if (k < topCount) { uv[k * 2] = px / 6; uv[k * 2 + 1] = pz / 6; } else { uv[k * 2] = (px + pz) / 3; uv[k * 2 + 1] = py / 3; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  for (let c = 0; c < 4; c++) if (cnt[c]) g.addGroup(start[c] * 6, cnt[c] * 6, c); g.addGroup(topCount, pos.length / 3 - topCount, 4);
+  terrain = new THREE.Mesh(g, TERR); terrain.receiveShadow = true; world.add(terrain); colorTerrain();
 }
 function colorTerrain() {
   const sf = seasonF(), a = terrain.geometry.attributes.color, arr = a.array; let o = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { tileColor(x, y, sf, tmpC); for (let k = 0; k < 6; k++) { arr[o++] = tmpC.r; arr[o++] = tmpC.g; arr[o++] = tmpC.b; } }
+  for (let s = 0; s < W * H; s++) { const i = tOrd[s]; tileColor(i % W, (i / W) | 0, sf, tmpC); if (REAL[tCls[s]]) tmpC.lerp(WHITE, 0.45).multiplyScalar(1.55); for (let k = 0; k < 6; k++) { arr[o++] = tmpC.r; arr[o++] = tmpC.g; arr[o++] = tmpC.b; } }
   a.needsUpdate = true;
 }
 
@@ -142,8 +147,9 @@ const L = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c, flat
 const M = { plaster: L(0xdccfae), daub: L(0xc9b78c), timber: L(0x5a4332), wood: L(0x8a6a48), woodD: L(0x6a4f36), stone: L(0xb3ada0), stoneL: L(0xc9c3b4), stoneD: L(0x8f8a80), door: L(0x3f2d20), gold: L(0xd9b23a), white: L(0xe9e2d0), fire: new THREE.MeshBasicMaterial({ color: 0xffa040 }), iron: L(0x4a4a50), cloth: [L(0x9c2a1c), L(0x2a4b86), L(0xc9a02e), L(0x4d7a3a)], banner: new THREE.MeshLambertMaterial({ color: 0x9c2a1c, side: THREE.DoubleSide }) };
 const ROOF = { thatch: 0xc2a45c, thatchD: 0x9a8248, tile: 0xa5482f, tileD: 0x8a3f2c, slate: 0x56606e, slateD: 0x4a4f5a };
 const roofMats = {}; for (const k in ROOF) { roofMats[k] = L(ROOF[k]); roofMats[k].userData.base = C(ROOF[k]); }
-function box(w, h, d, m, x, y, z) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x || 0, y || 0, z || 0); b.castShadow = true; b.receiveShadow = true; return b; }
-function gable(w, h, d) { const g = new THREE.BufferGeometry(), x = w / 2, z = d / 2; g.setAttribute('position', new THREE.Float32BufferAttribute([-x, 0, z, x, 0, z, x, h, 0, -x, 0, z, x, h, 0, -x, h, 0, x, 0, -z, -x, 0, -z, -x, h, 0, x, 0, -z, -x, h, 0, x, h, 0, -x, 0, -z, -x, 0, z, -x, h, 0, x, 0, z, x, 0, -z, x, h, 0], 3)); g.computeVertexNormals(); return g; }
+const BSU = [2, 2, 0, 0, 0, 0], BSV = [1, 1, 2, 2, 1, 1];
+function box(w, h, d, m, x, y, z) { const gm = new THREE.BoxGeometry(w, h, d), uv = gm.attributes.uv, sz = [w, h, d]; for (let i = 0; i < 24; i++) { const f = i >> 2; uv.setXY(i, uv.getX(i) * sz[BSU[f]], uv.getY(i) * sz[BSV[f]]); } const b = new THREE.Mesh(gm, m); b.position.set(x || 0, y || 0, z || 0); b.castShadow = true; b.receiveShadow = true; return b; }
+function gable(w, h, d) { const g = new THREE.BufferGeometry(), x = w / 2, z = d / 2; g.setAttribute('position', new THREE.Float32BufferAttribute([-x, 0, z, x, 0, z, x, h, 0, -x, 0, z, x, h, 0, -x, h, 0, x, 0, -z, -x, 0, -z, -x, h, 0, x, 0, -z, -x, h, 0, x, h, 0, -x, 0, -z, -x, 0, z, -x, h, 0, x, 0, z, x, 0, -z, x, h, 0], 3)); const p = g.attributes.position, sl = Math.hypot(h, z) / h, uv = new Float32Array(36); for (let i = 0; i < 18; i++) { if (i < 12) { uv[i * 2] = p.getX(i); uv[i * 2 + 1] = p.getY(i) * sl; } else { uv[i * 2] = p.getZ(i); uv[i * 2 + 1] = p.getY(i); } } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; }
 function house(g, o) { // дверь смотрит на +z
   g.add(box(o.w, o.h, o.d, o.wall, 0, o.h / 2, 0));
   const r = new THREE.Mesh(o.ridgeZ ? gable(o.d + 0.35, o.rh, o.w + 0.35) : gable(o.w + 0.35, o.rh, o.d + 0.35), o.roof); if (o.ridgeZ) r.rotation.y = Math.PI / 2; r.position.y = o.h; r.castShadow = true; r.receiveShadow = true; g.add(r);
@@ -220,7 +226,7 @@ function buildStatics() {
   sheepSt = []; for (let i = 0; i < 14; i++) sheepSt.push({ x: pa.x + 0.6 + hash(i, 1, 5) * (pa.w - 1.2), z: pa.y + 0.6 + hash(i, 2, 5) * (pa.h - 1.2), tx: 0, tz: 0, w: 0, r: 0, y: py }); sheepSt.forEach(s => { s.tx = s.x; s.tz = s.z; });
   // костёр и фонарь таверны
   bonfire = new THREE.Group(); const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 6), M.fire); f1.position.y = 0.65; bonfire.add(f1); bonfire.add(box(1.0, 0.16, 0.2, M.timber, 0, 0.08, 0)); bonfire.add(box(0.2, 0.16, 1.0, M.timber, 0, 0.08, 0)); const pl = new THREE.PointLight(0xff8a3a, 60, 16, 1.6); pl.position.y = 1.2; bonfire.add(pl); bonfire.position.set(42.5, hOf(1), 55.2); bonfire.visible = false; bGroup.add(bonfire);
-  const tv = S.blds[S.tavern]; lamp = new THREE.PointLight(0xffb060, 0, 9, 1.6); lamp.position.set(tv.dx + 0.5, hOf(1) + 1.3, tv.dy + 0.5); bGroup.add(lamp);
+  const tv = S.blds[S.tavern]; lamp = new THREE.PointLight(0xffb060, 0, 9, 1.6); lamp.position.set(tv.dx + 0.5, hOf(1) + 1.3, tv.dy + 0.5); bGroup.add(lamp); buildTorches();
 }
 function updateGraves() { const gr = S.grave, gy = hOf(S.th[gr.y * W + gr.x]), d = new THREE.Object3D(), n = Math.min(160, 9 + S.graves); for (let k = 0; k < n; k++) { const kk = k % 56; d.position.set(gr.x + 0.6 + (kk % 8) * 0.8 + hash(k, 1, 7) * 0.15, gy + 0.2, gr.y + 0.6 + Math.floor(kk / 8) * 0.62); d.rotation.set(0, (hash(k, 2, 7) - 0.5) * 0.4, (hash(k, 3, 7) - 0.5) * 0.12); d.updateMatrix(); graves.setMatrixAt(k, d.matrix); } graves.count = n; graves.instanceMatrix.needsUpdate = true; }
 function snowRoofs() { const s = seasonF().snow; for (const k in roofMats) { const m = roofMats[k]; m.color.copy(m.userData.base).lerp(P.snow, s * 0.8); } }
