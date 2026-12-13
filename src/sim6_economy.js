@@ -46,10 +46,10 @@ function economy(S) {
   }
   for (const h of live) { // долги
     const n = h.members.length; if (h.kind === 'castle' || h.inst) continue;
-    if (!h.debt && h.food < n * 4 && h.coins < 6) { const L = live.filter(o => o.sett === h.sett && o !== h && o.cls >= 3 && o.cls < 5 && o.food > o.members.length * 10 + 25).sort((x, y) => y.food - x.food)[0]; if (L) { L.food -= 20; h.food += 20; h.debt = { to: L.id, amt: 26, due: day + 28 }; if (rng(S) < 0.5) log(S, 'Двор ' + h.sur + ' занял зерно у двора ' + L.sur + ' (' + S.setts[h.sett].name + '): 20 мер, вернуть 26 через месяц.', [h.members[0]], 'talk'); } }
+    if (!h.debt && h.food < n * 4 && h.coins < 6) { const L = live.filter(o => o.sett === h.sett && o !== h && o.cls >= 3 && o.cls < 5 && o.food > o.members.length * 10 + 25).sort((x, y) => y.food - x.food)[0]; if (L) { L.food -= 20; h.food += 20; hrelAdd(S, h.id, L.id, 4); h.debt = { to: L.id, amt: 26, due: day + 28 }; if (rng(S) < 0.5) log(S, 'Двор ' + h.sur + ' занял зерно у двора ' + L.sur + ' (' + S.setts[h.sett].name + '): 20 мер, вернуть 26 через месяц.', [h.members[0]], 'talk'); } }
     else if (h.debt && day >= h.debt.due) { const L = S.hhs[h.debt.to], d = h.debt; h.debt = null; if (!L || !L.members.length) continue;
       if (h.food > n * 6 + d.amt) { h.food -= d.amt; L.food += d.amt; } else if (h.coins >= d.amt * 0.3) { h.coins -= d.amt * 0.3; L.coins += d.amt * 0.3; }
-      else if (h.field >= 0 && S.fields[h.field] && S.fields[h.field].owner === undefined) { S.fields[h.field].owner = L.id; log(S, 'Двор ' + h.sur + ' не вернул долг: надел отошёл двору ' + L.sur + '. ' + h.sur + ' теперь пашут свою бывшую землю за долю урожая.', [h.members[0]], 'talk'); }
+      else if (h.field >= 0 && S.fields[h.field] && S.fields[h.field].owner === undefined) { S.fields[h.field].owner = L.id; hrelAdd(S, h.id, L.id, -18); log(S, 'Двор ' + h.sur + ' не вернул долг: надел отошёл двору ' + L.sur + '. ' + h.sur + ' теперь пашут свою бывшую землю за долю урожая.', [h.members[0]], 'talk'); }
       else { const w = h.members.map(i => S.agents[i]).find(a => a.alive && a.age >= 15 && a.age < 56 && !a.ctl && (a.role === 'farmer' || a.role === 'house' && a.sex === 'm')); if (w && L.field >= 0) { w.role = 'labourer'; w.emp = L.id; log(S, cap(full(w)) + ' ' + G(w, 'пошёл', 'пошла') + ' в батраки ко двору ' + L.sur + ': долг отдавать нечем.', [w.id], 'talk'); } } }
     if (h.field >= 0) { const f = S.fields[h.field]; if (f && f.owner !== undefined && f.owner !== h.id && h.coins >= 45) { const L = S.hhs[f.owner]; h.coins -= 40; if (L) L.coins += 40; f.owner = undefined; log(S, 'Двор ' + h.sur + ' выкупил свой надел обратно за 40 монет.', [h.members[0]], 'talk'); } }
   }
@@ -88,7 +88,7 @@ function econCmd(S, a, cmd, x) {
   }
   if (cmd === 'lend') {
     if (hh.food < 46) return 'В долг дают от избытка: нужно больше 46 мер припасов.'; const tg = S.hhs.filter(h => h.sett === st.id && h !== hh && h.members.length && !h.debt && h.kind !== 'castle' && !h.inst && h.cls !== undefined && h.cls <= 1).sort((p, q) => p.food / p.members.length - q.food / q.members.length)[0]; if (!tg) return 'Здесь некому давать в долг (' + st.name + '): бедных дворов без долга нет.';
-    hh.food -= 20; tg.food += 20; tg.debt = { to: hh.id, amt: 26, due: dayOf(S) + 28 }; for (const i of tg.members) S.agents[i].rel[a.id] = (S.agents[i].rel[a.id] || 0) + 3; log(S, cap(full(a)) + ' ' + G(a, 'ссудил', 'ссудила') + ' двору ' + tg.sur + ' (' + st.name + ') 20 мер зерна. Вернуть 26 через месяц — или отдать надел.', [a.id], 'talk'); return 'Двор ' + tg.sur + ' взял 20 мер, должен 26 через месяц. Не вернут — их надел перейдёт вам.';
+    hh.food -= 20; tg.food += 20; hrelAdd(S, hh.id, tg.id, 4); tg.debt = { to: hh.id, amt: 26, due: dayOf(S) + 28 }; for (const i of tg.members) S.agents[i].rel[a.id] = (S.agents[i].rel[a.id] || 0) + 3; log(S, cap(full(a)) + ' ' + G(a, 'ссудил', 'ссудила') + ' двору ' + tg.sur + ' (' + st.name + ') 20 мер зерна. Вернуть 26 через месяц — или отдать надел.', [a.id], 'talk'); return 'Двор ' + tg.sur + ' взял 20 мер, должен 26 через месяц. Не вернут — их надел перейдёт вам.';
   }
   if (cmd === 'hire') {
     if (hh.coins < 5) return 'Батраку надо платить: нужно хотя бы 5 монет.'; if (S.agents.filter(o => o.alive && o.emp === hh.id).length >= 3) return 'У вас уже трое батраков.';

@@ -80,7 +80,7 @@ function strike(S, a, v, first) {
   }
   if (first && seen) { a.wanted = Math.max(a.wanted || 0, S.t + (lethal ? 28 : 2) * DAY); a.crime = Math.max(a.crime || 0, lethal ? 2 : 1); a.infamy = (a.infamy || 0) + (lethal ? 5 : 1); }
   if (lethal) {
-    S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg }); if (first) mem(S, a, 'На моих руках кровь: ' + full(v) + '.');
+    hrelAdd(S, a.hh, v.hh, -60); S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg }); if (first) mem(S, a, 'На моих руках кровь: ' + full(v) + '.');
     for (const o of S.agents) if (o.alive && o !== a && !o.ctl && fighter(o) && isKin(o, v)) { o.fight = a.id; o.fightT = S.t + 4 * DAY; o.blood = 1; o.rel[a.id] = (o.rel[a.id] || 0) - 40; }
     if (first && !seen) (S.corpses = S.corpses || []).push({ id: v.id, x: v.x, y: v.y, t: S.t, by: a.id });
     log(S, cap(full(v)) + ' ' + G(v, 'убит', 'убита') + (first || !a.blood ? ' в драке' : ' из мести') + '. Удар ' + G(a, 'нанёс', 'нанесла') + ' ' + full(a) + (!first ? '.' : seen ? ' — на глазах у людей' + (helpers ? ', мужики бросились на убийцу.' : '.') : '. Свидетелей не было.'), [v.id, a.id], 'death');

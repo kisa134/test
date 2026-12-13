@@ -357,7 +357,7 @@ function eligible(S, m, f, minAge) {
   const NO = { priest: 1, king: 1, queen: 1, prince: 1, princess: 1 }; if (NO[m.role] || NO[f.role]) return false;
   if (m.betro >= 0 && m.betro !== f.id) return false; if (f.betro >= 0 && f.betro !== m.id) return false;
   const anc = x => { const s = [x.id]; for (const p of [x.father, x.mother]) if (p >= 0) { s.push(p); const pp = S.agents[p]; if (pp.father >= 0) s.push(pp.father); if (pp.mother >= 0) s.push(pp.mother); } return s; };
-  const am = anc(m), af = anc(f); for (const i of am) if (af.indexOf(i) >= 0) return false; return true;
+  const am = anc(m), af = anc(f); for (const i of am) if (af.indexOf(i) >= 0) return false; return kinOk(S, m, f);
 }
 function talk(S, a, b, loud) {
   let d = 1 + rng(S) * 2; if (has(a, 'kind') || has(b, 'kind')) d += 0.7; if (has(a, 'merry') || has(b, 'merry')) d += 0.5; if (has(a, 'shy') && has(b, 'shy')) d -= 0.5;
@@ -366,6 +366,7 @@ function talk(S, a, b, loud) {
   a.rel[b.id] = (a.rel[b.id] || 0) + d; b.rel[a.id] = (b.rel[a.id] || 0) + d; a.soc = Math.min(100, a.soc + 5); b.soc = Math.min(100, b.soc + 5);
   const line = quarrel ? pick(S, ['Да что ты понимаешь!', 'Не твоего ума дело!', 'Тьфу на тебя!']) : (a.age < 12 ? pick(S, ['Догоняй!', 'Чур, я рыцарь!', 'А спорим?', 'Смотри, жук!']) : pick(S, TALK));
   if (!a.inside || loud) S.fx.push({ k: 'say', id: a.id, text: line });
+  if (quarrel && a.age >= 15 && b.age >= 15 && a.hh !== b.hh) hrelAdd(S, a.hh, b.hh, -3);
   if (quarrel && a.age >= 15 && b.age >= 15 && rng(S) < 0.02) log(S, cap(full(a)) + ' и ' + full(b) + ' крепко повздорили. Соседи еле разняли.', [a.id, b.id], 'talk');
   return { line, quarrel, d };
 }
@@ -385,7 +386,7 @@ function newHome(S, sett, kind) {
   return b;
 }
 function marry(S, m, f) {
-  if (!m.alive || !f.alive) return; m.spouse = f.id; f.spouse = m.id; m.betro = f.betro = -1; m.widow = f.widow = false; S.stats.weddings++;
+  if (!m.alive || !f.alive) return; m.spouse = f.id; f.spouse = m.id; m.betro = f.betro = -1; m.widow = f.widow = false; S.stats.weddings++; wedKin(S, m, f);
   const mh = S.hhs[m.hh], fh = S.hhs[f.hh];
   if (mh.id === S.royalHH) { if (fh.id !== mh.id) moveTo(S, f, mh); if (m.role === 'king') f.role = 'queen'; }
   else {
@@ -415,7 +416,7 @@ function betroth(S, m, f, arranged) {
 function mh_all(S, m, f, who) { return S.hhs[m.hh].id === S.royalHH ? 'town' : who; }
 const HAZ = [[1, 0.10], [5, 0.035], [15, 0.008], [40, 0.007], [50, 0.018], [60, 0.04], [70, 0.09], [80, 0.2], [200, 0.38]];
 function die(S, a, cause) {
-  const day = dayOf(S), hh = S.hhs[a.hh], lab = roleLabel(S, a); a.alive = false; a.path = null; a.inside = true; a.diedT = S.t; a.cause = cause; S.stats.deaths++;
+  const day = dayOf(S), hh = S.hhs[a.hh], lab = roleLabel(S, a); a.alive = false; a.path = null; a.inside = true; a.diedT = S.t; a.cause = cause; S.stats.deaths++; inherit(S, a, hh);
   hh.members = hh.members.filter(i => i !== a.id);
   const griev = (o, text) => { if (o && o.alive) { o.grief = day; o.griefFor = a.id; mem(S, o, text); } };
   const sp = S.agents[a.spouse]; if (sp && sp.alive) { sp.spouse = -1; sp.widow = true; griev(sp, 'Не стало ' + G(a, 'мужа', 'жены') + ' — ' + nameGen(a) + '.'); }
@@ -495,7 +496,7 @@ function dailyTick(S) {
   const day = dayOf(S), doy = day % YEARD, wd = day % 7, season = (doy / 7) | 0, year = Y0 + ((day / YEARD) | 0);
   S.sched = S.sched.filter(e => e.day >= day);
   if (wd === 0) prune(S);
-  growFounded(S); economy(S); society(S);
+  growFounded(S); economy(S); society(S); kin(S);
   if (doy === 0 && day > 0) { S.weather = 0.62 + rng(S) * 0.66; S.weatherTold = false; for (const f of S.fields) { f.work = 0; f.left = 1; } S.fx.push({ k: 'terrain' }); }
   if (doy % 7 === 0) log(S, ['Весна ' + year + ' года. Сошёл снег, крестьяне выводят волов на пашню.', 'Лето. Хлеба поднялись, начинается покос.', 'Осень. Пора жатвы: серпы наточены, амбары ждут зерна.', 'Зима. Поля под снегом, дым над каждой крышей.'][season], [], 'season');
   if (doy === 9 && !S.weatherTold) { S.weatherTold = true; if (S.weather < 0.82) log(S, 'Засуха. Колос тощий — быть голодной зиме.', [], 'season'); else if (S.weather > 1.12) log(S, 'Дожди в меру, солнце в меру. Год обещает добрый урожай.', [], 'season'); }

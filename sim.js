@@ -696,7 +696,7 @@ function eligible(S, m, f, minAge) {
   const NO = { priest: 1, king: 1, queen: 1, prince: 1, princess: 1 }; if (NO[m.role] || NO[f.role]) return false;
   if (m.betro >= 0 && m.betro !== f.id) return false; if (f.betro >= 0 && f.betro !== m.id) return false;
   const anc = x => { const s = [x.id]; for (const p of [x.father, x.mother]) if (p >= 0) { s.push(p); const pp = S.agents[p]; if (pp.father >= 0) s.push(pp.father); if (pp.mother >= 0) s.push(pp.mother); } return s; };
-  const am = anc(m), af = anc(f); for (const i of am) if (af.indexOf(i) >= 0) return false; return true;
+  const am = anc(m), af = anc(f); for (const i of am) if (af.indexOf(i) >= 0) return false; return kinOk(S, m, f);
 }
 function talk(S, a, b, loud) {
   let d = 1 + rng(S) * 2; if (has(a, 'kind') || has(b, 'kind')) d += 0.7; if (has(a, 'merry') || has(b, 'merry')) d += 0.5; if (has(a, 'shy') && has(b, 'shy')) d -= 0.5;
@@ -705,6 +705,7 @@ function talk(S, a, b, loud) {
   a.rel[b.id] = (a.rel[b.id] || 0) + d; b.rel[a.id] = (b.rel[a.id] || 0) + d; a.soc = Math.min(100, a.soc + 5); b.soc = Math.min(100, b.soc + 5);
   const line = quarrel ? pick(S, ['Да что ты понимаешь!', 'Не твоего ума дело!', 'Тьфу на тебя!']) : (a.age < 12 ? pick(S, ['Догоняй!', 'Чур, я рыцарь!', 'А спорим?', 'Смотри, жук!']) : pick(S, TALK));
   if (!a.inside || loud) S.fx.push({ k: 'say', id: a.id, text: line });
+  if (quarrel && a.age >= 15 && b.age >= 15 && a.hh !== b.hh) hrelAdd(S, a.hh, b.hh, -3);
   if (quarrel && a.age >= 15 && b.age >= 15 && rng(S) < 0.02) log(S, cap(full(a)) + ' и ' + full(b) + ' крепко повздорили. Соседи еле разняли.', [a.id, b.id], 'talk');
   return { line, quarrel, d };
 }
@@ -724,7 +725,7 @@ function newHome(S, sett, kind) {
   return b;
 }
 function marry(S, m, f) {
-  if (!m.alive || !f.alive) return; m.spouse = f.id; f.spouse = m.id; m.betro = f.betro = -1; m.widow = f.widow = false; S.stats.weddings++;
+  if (!m.alive || !f.alive) return; m.spouse = f.id; f.spouse = m.id; m.betro = f.betro = -1; m.widow = f.widow = false; S.stats.weddings++; wedKin(S, m, f);
   const mh = S.hhs[m.hh], fh = S.hhs[f.hh];
   if (mh.id === S.royalHH) { if (fh.id !== mh.id) moveTo(S, f, mh); if (m.role === 'king') f.role = 'queen'; }
   else {
@@ -754,7 +755,7 @@ function betroth(S, m, f, arranged) {
 function mh_all(S, m, f, who) { return S.hhs[m.hh].id === S.royalHH ? 'town' : who; }
 const HAZ = [[1, 0.10], [5, 0.035], [15, 0.008], [40, 0.007], [50, 0.018], [60, 0.04], [70, 0.09], [80, 0.2], [200, 0.38]];
 function die(S, a, cause) {
-  const day = dayOf(S), hh = S.hhs[a.hh], lab = roleLabel(S, a); a.alive = false; a.path = null; a.inside = true; a.diedT = S.t; a.cause = cause; S.stats.deaths++;
+  const day = dayOf(S), hh = S.hhs[a.hh], lab = roleLabel(S, a); a.alive = false; a.path = null; a.inside = true; a.diedT = S.t; a.cause = cause; S.stats.deaths++; inherit(S, a, hh);
   hh.members = hh.members.filter(i => i !== a.id);
   const griev = (o, text) => { if (o && o.alive) { o.grief = day; o.griefFor = a.id; mem(S, o, text); } };
   const sp = S.agents[a.spouse]; if (sp && sp.alive) { sp.spouse = -1; sp.widow = true; griev(sp, 'Не стало ' + G(a, 'мужа', 'жены') + ' — ' + nameGen(a) + '.'); }
@@ -834,7 +835,7 @@ function dailyTick(S) {
   const day = dayOf(S), doy = day % YEARD, wd = day % 7, season = (doy / 7) | 0, year = Y0 + ((day / YEARD) | 0);
   S.sched = S.sched.filter(e => e.day >= day);
   if (wd === 0) prune(S);
-  growFounded(S); economy(S); society(S);
+  growFounded(S); economy(S); society(S); kin(S);
   if (doy === 0 && day > 0) { S.weather = 0.62 + rng(S) * 0.66; S.weatherTold = false; for (const f of S.fields) { f.work = 0; f.left = 1; } S.fx.push({ k: 'terrain' }); }
   if (doy % 7 === 0) log(S, ['Весна ' + year + ' года. Сошёл снег, крестьяне выводят волов на пашню.', 'Лето. Хлеба поднялись, начинается покос.', 'Осень. Пора жатвы: серпы наточены, амбары ждут зерна.', 'Зима. Поля под снегом, дым над каждой крышей.'][season], [], 'season');
   if (doy === 9 && !S.weatherTold) { S.weatherTold = true; if (S.weather < 0.82) log(S, 'Засуха. Колос тощий — быть голодной зиме.', [], 'season'); else if (S.weather > 1.12) log(S, 'Дожди в меру, солнце в меру. Год обещает добрый урожай.', [], 'season'); }
@@ -921,7 +922,7 @@ function societyTick(S) {
     const p = a.plan; if (!p) continue; if (!a.alive) { a.plan = null; continue; } if (S.t < p.t) continue; const tg = S.hhs[p.hh], b = tg && S.blds[tg.home]; if (!b || a.away || a.ctl || S.t > p.t + 240) { a.plan = null; continue; }
     if (Math.hypot(a.x - (b.dx + 0.5), a.y - (b.dy + 0.5)) > 2.6 || a.inside) { if (!p.go || !a.path) { p.go = 1; go(S, a, b.dx, b.dy, 'idle', 12, { wlab: 'крадётся в темноте' }); } continue; }
     const ws = witnesses(S, a.x, a.y, a, null), st = S.setts[tg.sett], own = S.hhs[a.hh]; a.plan = null; if (st.soc) st.soc.crime += 1; S.crimes = (S.crimes || 0) + 1;
-    if (ws.length) { a.wanted = S.t + 2 * DAY; a.crime = 1; a.infamy = (a.infamy || 0) + 1; for (const o of ws) o.rel[a.id] = (o.rel[a.id] || 0) - 8; S.fx.push({ k: 'say', id: ws[0].id, text: 'Держи вора!' }); log(S, cap(full(a)) + ' ' + G(a, 'пойман', 'поймана') + ' на краже у двора ' + tg.sur + ' (' + st.name + '). Дома у ' + G(a, 'него', 'неё') + ' пустые закрома.', [a.id], 'talk'); }
+    if (ws.length) { hrelAdd(S, own.id, tg.id, -15); a.wanted = S.t + 2 * DAY; a.crime = 1; a.infamy = (a.infamy || 0) + 1; for (const o of ws) o.rel[a.id] = (o.rel[a.id] || 0) - 8; S.fx.push({ k: 'say', id: ws[0].id, text: 'Держи вора!' }); log(S, cap(full(a)) + ' ' + G(a, 'пойман', 'поймана') + ' на краже у двора ' + tg.sur + ' (' + st.name + '). Дома у ' + G(a, 'него', 'неё') + ' пустые закрома.', [a.id], 'talk'); }
     else { const take = Math.min(14, Math.floor(tg.food * 0.3)); tg.food -= take; own.food += take; mem(S, a, 'Украл' + G(a, '', 'а') + ' зерно, чтобы дома не голодали.'); if (rng(S) < 0.6) log(S, 'У двора ' + tg.sur + ' (' + st.name + ') ночью пропало зерно. Вора никто не видел.', [tg.members[0]], 'talk'); }
     const hb = homeB(S, a); if (hb) goB(S, a, hb, 'sleep', 0, { endAt: nextWake(S, a) });
   }
@@ -946,13 +947,13 @@ function civic(S, a, cmd) {
   }
   if (cmd === 'gift') {
     if (hh.food < 26) return 'Самим едва хватает: нужно больше 26 мер припасов.'; const st = settAt(S, a), tg = S.hhs.filter(h => h.sett === st.id && h !== hh && h.members.length && h.cls !== undefined && h.cls <= 1).sort((x, y) => x.food / x.members.length - y.food / y.members.length)[0]; if (!tg) return 'Здесь сейчас нет бедствующих дворов (' + st.name + ').';
-    hh.food -= 12; tg.food += 12; for (const i of tg.members) { const o = S.agents[i]; o.rel[a.id] = (o.rel[a.id] || 0) + 8; } a.fame = (a.fame || 0) + 2; if (st.soc) st.soc.unrest = Math.max(0, Math.round((st.soc.unrest - 1.5) * 10) / 10);
+    hh.food -= 12; tg.food += 12; hrelAdd(S, hh.id, tg.id, 8); for (const i of tg.members) { const o = S.agents[i]; o.rel[a.id] = (o.rel[a.id] || 0) + 8; } a.fame = (a.fame || 0) + 2; if (st.soc) st.soc.unrest = Math.max(0, Math.round((st.soc.unrest - 1.5) * 10) / 10);
     log(S, cap(full(a)) + ' ' + G(a, 'отдал', 'отдала') + ' двору ' + tg.sur + ' (' + st.name + ') 12 мер зерна.', [a.id], 'alms'); return 'Двор ' + tg.sur + ' получил 12 мер зерна. Здесь стало спокойнее (' + st.name + ').';
   }
   if (cmd === 'steal') {
     let b = null, bd = 2.7; for (const q of S.blds) { if (q.hh < 0 || q.hh === a.hh || !S.hhs[q.hh] || !S.hhs[q.hh].members.length) continue; const d = Math.hypot(q.dx + 0.5 - a.x, q.dy + 0.5 - a.y); if (d < bd) { bd = d; b = q; } } if (!b) return 'Подойдите к двери чужого дома.';
     const tg = S.hhs[b.hh], st = S.setts[tg.sett], ws = witnesses(S, a.x, a.y, a, null), awake = tg.members.map(i => S.agents[i]).filter(o => o.alive && o.inside && o.bld === b.id && o.act !== 'sleep' && o.act !== 'infant' && o.age >= 6); if (st.soc) st.soc.crime += 1; S.crimes = (S.crimes || 0) + 1;
-    if (ws.length || awake.length) { a.wanted = Math.max(a.wanted || 0, S.t + 2 * DAY); a.crime = Math.max(a.crime || 0, 1); a.infamy = (a.infamy || 0) + 1; for (const o of ws.concat(awake)) o.rel[a.id] = (o.rel[a.id] || 0) - 8; S.fx.push({ k: 'say', id: (ws[0] || awake[0]).id, text: 'Держи вора!' }); log(S, cap(full(a)) + ' ' + G(a, 'пойман', 'поймана') + ' на краже у двора ' + tg.sur + ' (' + st.name + ').', [a.id], 'talk'); return awake.length && !ws.length ? 'Хозяева не спали. Вас узнали, стража уже ищет.' : 'Вас заметили: ' + ws.length + '. Стража уже ищет.'; }
+    if (ws.length || awake.length) { hrelAdd(S, hh.id, tg.id, -15); a.wanted = Math.max(a.wanted || 0, S.t + 2 * DAY); a.crime = Math.max(a.crime || 0, 1); a.infamy = (a.infamy || 0) + 1; for (const o of ws.concat(awake)) o.rel[a.id] = (o.rel[a.id] || 0) - 8; S.fx.push({ k: 'say', id: (ws[0] || awake[0]).id, text: 'Держи вора!' }); log(S, cap(full(a)) + ' ' + G(a, 'пойман', 'поймана') + ' на краже у двора ' + tg.sur + ' (' + st.name + ').', [a.id], 'talk'); return awake.length && !ws.length ? 'Хозяева не спали. Вас узнали, стража уже ищет.' : 'Вас заметили: ' + ws.length + '. Стража уже ищет.'; }
     const f = Math.min(14, Math.floor(tg.food * 0.3)), c = Math.min(5, Math.floor(tg.coins * 0.3)); tg.food -= f; tg.coins -= c; hh.food += f; hh.coins += c; mem(S, a, 'Обокрал' + G(a, '', 'а') + ' двор ' + tg.sur + '.'); if (rng(S) < 0.7) log(S, 'У двора ' + tg.sur + ' (' + st.name + ') пропало добро. Вора никто не видел.', [tg.members[0]], 'talk');
     return 'Никто не видел. Унесли: ' + f + ' мер зерна и ' + c + ' ' + plural(c, 'монету', 'монеты', 'монет') + '.';
   }
@@ -1019,10 +1020,10 @@ function economy(S) {
   }
   for (const h of live) { // долги
     const n = h.members.length; if (h.kind === 'castle' || h.inst) continue;
-    if (!h.debt && h.food < n * 4 && h.coins < 6) { const L = live.filter(o => o.sett === h.sett && o !== h && o.cls >= 3 && o.cls < 5 && o.food > o.members.length * 10 + 25).sort((x, y) => y.food - x.food)[0]; if (L) { L.food -= 20; h.food += 20; h.debt = { to: L.id, amt: 26, due: day + 28 }; if (rng(S) < 0.5) log(S, 'Двор ' + h.sur + ' занял зерно у двора ' + L.sur + ' (' + S.setts[h.sett].name + '): 20 мер, вернуть 26 через месяц.', [h.members[0]], 'talk'); } }
+    if (!h.debt && h.food < n * 4 && h.coins < 6) { const L = live.filter(o => o.sett === h.sett && o !== h && o.cls >= 3 && o.cls < 5 && o.food > o.members.length * 10 + 25).sort((x, y) => y.food - x.food)[0]; if (L) { L.food -= 20; h.food += 20; hrelAdd(S, h.id, L.id, 4); h.debt = { to: L.id, amt: 26, due: day + 28 }; if (rng(S) < 0.5) log(S, 'Двор ' + h.sur + ' занял зерно у двора ' + L.sur + ' (' + S.setts[h.sett].name + '): 20 мер, вернуть 26 через месяц.', [h.members[0]], 'talk'); } }
     else if (h.debt && day >= h.debt.due) { const L = S.hhs[h.debt.to], d = h.debt; h.debt = null; if (!L || !L.members.length) continue;
       if (h.food > n * 6 + d.amt) { h.food -= d.amt; L.food += d.amt; } else if (h.coins >= d.amt * 0.3) { h.coins -= d.amt * 0.3; L.coins += d.amt * 0.3; }
-      else if (h.field >= 0 && S.fields[h.field] && S.fields[h.field].owner === undefined) { S.fields[h.field].owner = L.id; log(S, 'Двор ' + h.sur + ' не вернул долг: надел отошёл двору ' + L.sur + '. ' + h.sur + ' теперь пашут свою бывшую землю за долю урожая.', [h.members[0]], 'talk'); }
+      else if (h.field >= 0 && S.fields[h.field] && S.fields[h.field].owner === undefined) { S.fields[h.field].owner = L.id; hrelAdd(S, h.id, L.id, -18); log(S, 'Двор ' + h.sur + ' не вернул долг: надел отошёл двору ' + L.sur + '. ' + h.sur + ' теперь пашут свою бывшую землю за долю урожая.', [h.members[0]], 'talk'); }
       else { const w = h.members.map(i => S.agents[i]).find(a => a.alive && a.age >= 15 && a.age < 56 && !a.ctl && (a.role === 'farmer' || a.role === 'house' && a.sex === 'm')); if (w && L.field >= 0) { w.role = 'labourer'; w.emp = L.id; log(S, cap(full(w)) + ' ' + G(w, 'пошёл', 'пошла') + ' в батраки ко двору ' + L.sur + ': долг отдавать нечем.', [w.id], 'talk'); } } }
     if (h.field >= 0) { const f = S.fields[h.field]; if (f && f.owner !== undefined && f.owner !== h.id && h.coins >= 45) { const L = S.hhs[f.owner]; h.coins -= 40; if (L) L.coins += 40; f.owner = undefined; log(S, 'Двор ' + h.sur + ' выкупил свой надел обратно за 40 монет.', [h.members[0]], 'talk'); } }
   }
@@ -1061,7 +1062,7 @@ function econCmd(S, a, cmd, x) {
   }
   if (cmd === 'lend') {
     if (hh.food < 46) return 'В долг дают от избытка: нужно больше 46 мер припасов.'; const tg = S.hhs.filter(h => h.sett === st.id && h !== hh && h.members.length && !h.debt && h.kind !== 'castle' && !h.inst && h.cls !== undefined && h.cls <= 1).sort((p, q) => p.food / p.members.length - q.food / q.members.length)[0]; if (!tg) return 'Здесь некому давать в долг (' + st.name + '): бедных дворов без долга нет.';
-    hh.food -= 20; tg.food += 20; tg.debt = { to: hh.id, amt: 26, due: dayOf(S) + 28 }; for (const i of tg.members) S.agents[i].rel[a.id] = (S.agents[i].rel[a.id] || 0) + 3; log(S, cap(full(a)) + ' ' + G(a, 'ссудил', 'ссудила') + ' двору ' + tg.sur + ' (' + st.name + ') 20 мер зерна. Вернуть 26 через месяц — или отдать надел.', [a.id], 'talk'); return 'Двор ' + tg.sur + ' взял 20 мер, должен 26 через месяц. Не вернут — их надел перейдёт вам.';
+    hh.food -= 20; tg.food += 20; hrelAdd(S, hh.id, tg.id, 4); tg.debt = { to: hh.id, amt: 26, due: dayOf(S) + 28 }; for (const i of tg.members) S.agents[i].rel[a.id] = (S.agents[i].rel[a.id] || 0) + 3; log(S, cap(full(a)) + ' ' + G(a, 'ссудил', 'ссудила') + ' двору ' + tg.sur + ' (' + st.name + ') 20 мер зерна. Вернуть 26 через месяц — или отдать надел.', [a.id], 'talk'); return 'Двор ' + tg.sur + ' взял 20 мер, должен 26 через месяц. Не вернут — их надел перейдёт вам.';
   }
   if (cmd === 'hire') {
     if (hh.coins < 5) return 'Батраку надо платить: нужно хотя бы 5 монет.'; if (S.agents.filter(o => o.alive && o.emp === hh.id).length >= 3) return 'У вас уже трое батраков.';
@@ -1070,6 +1071,36 @@ function econCmd(S, a, cmd, x) {
   }
   if (cmd === 'fire') { const ws = S.agents.filter(o => o.alive && o.emp === hh.id); if (!ws.length) return 'У вас нет батраков.'; const w = ws[0]; w.role = 'farmer'; w.emp = undefined; w.rel[a.id] = (w.rel[a.id] || 0) - 4; return cap(full(w)) + ' рассчитан и ушёл.'; }
   return '';
+}
+
+// ===== род и дворы: отношения между домами, сватовство с расчётом, приданое, наследство =====
+const hkey = (a, b) => a < b ? a + ':' + b : b + ':' + a;
+function hrel(S, a, b) { return (S.hrel && S.hrel[hkey(a, b)]) || 0; }
+function hrelAdd(S, a, b, d) { if (a === b || !(a >= 0) || !(b >= 0)) return; S.hrel = S.hrel || {}; const k = hkey(a, b), v = Math.max(-100, Math.min(100, (S.hrel[k] || 0) + d)); if (Math.abs(v) < 0.5) delete S.hrel[k]; else S.hrel[k] = Math.round(v * 10) / 10; }
+function kinOk(S, m, f) { // родня решает, быть ли свадьбе: вражда домов и пропасть в достатке
+  const mh = S.hhs[m.hh], fh = S.hhs[f.hh]; if (!mh || !fh || mh === fh) return true; if (hrel(S, mh.id, fh.id) <= -30) return false;
+  const a = mh.cls, b = fh.cls; if (a === undefined || b === undefined) return true; if ((a === 5) !== (b === 5) && Math.min(a, b) < 4) return false; return Math.abs(a - b) < 3 || (m.id * 31 + f.id * 17) % 10 < 2;
+}
+function wedKin(S, m, f) {
+  const mh = S.hhs[m.hh], fh = S.hhs[f.hh]; if (!mh || !fh || mh === fh || mh.id === S.royalHH) return; const dow = Math.round(Math.min(fh.coins * 0.15, 40)); fh.coins -= dow; mh.coins += dow; if (fh.st && mh.st && fh.st.cloth >= 2) { fh.st.cloth -= 1; mh.st.cloth += 1; }
+  hrelAdd(S, mh.id, fh.id, 25); if (dow >= 8) log(S, 'За невестой из двора ' + fh.sur + ' дали ' + dow + ' ' + plural(dow, 'монету', 'монеты', 'монет') + ' приданого. Дворы ' + mh.sur + ' и ' + fh.sur + ' теперь родня.', [m.id, f.id], 'wed');
+}
+function inherit(S, a, hh) { // наследство: земля старшему, остальным доля; обделённые помнят
+  if (a.age < 18 || hh.id === S.royalHH || hh.inst) return; const sp = S.agents[a.spouse]; if (sp && sp.alive && sp.hh === hh.id) return; S.stats.estates = (S.stats.estates || 0) + 1;
+  const adults = hh.members.filter(i => i !== a.id && S.agents[i].alive && S.agents[i].age >= 15), heirs = a.kids.map(i => S.agents[i]).filter(k => k.alive && k.age >= 15 && k.hh !== hh.id && S.hhs[k.hh] && !S.hhs[k.hh].inst).sort((x, y) => (x.sex === 'm' ? 0 : 1) - (y.sex === 'm' ? 0 : 1) || y.age - x.age); if (!heirs.length) return;
+  const last = !adults.length, share = hh.coins * (last ? 1 : 0.4) / heirs.length, hs = [...new Set(heirs.map(k => k.hh))]; let landTo = null;
+  for (const k of heirs) { const kh = S.hhs[k.hh]; kh.coins += share; if (last) kh.food += hh.food / heirs.length; } hh.coins -= share * heirs.length; if (last) hh.food = 0;
+  const fid = last ? hh.field : hh.field2; if (fid !== undefined && fid >= 0 && S.fields[fid]) { const el = heirs.find(k => k.sex === 'm') || heirs[0], eh = S.hhs[el.hh], f = S.fields[fid]; if (eh.field < 0) { eh.field = fid; f.hh = eh.id; landTo = el; } else if (eh.field2 === undefined) { eh.field2 = fid; f.hh = eh.id; landTo = el; } if (landTo) { if (last) hh.field = -1; else hh.field2 = undefined; for (const k of heirs) if (k.hh !== el.hh) hrelAdd(S, k.hh, el.hh, -12); } }
+  if (share >= 3 || landTo) log(S, 'Наследство двора ' + hh.sur + ': ' + (landTo ? 'надел отошёл ' + (landTo.sex === 'm' ? 'сыну' : 'дочери') + ' — ' + full(landTo) + (hs.length > 1 ? ', остальным — по ' + Math.round(share) + ' ' + plural(Math.round(share), 'монете', 'монеты', 'монет') + '. Обделённые запомнят.' : '.') : 'детям досталось по ' + Math.round(share) + ' ' + plural(Math.round(share), 'монете', 'монеты', 'монет') + '.'), heirs.slice(0, 2).map(k => k.id), 'death');
+}
+function kin(S) {
+  const day = dayOf(S), R = S.hrel; if (!R) return; const adult = h => h.members.map(i => S.agents[i]).filter(a => a.alive && !a.away && !a.ctl && a.sex === 'm' && a.age >= 16 && a.age < 58);
+  for (const k in R) {
+    const [x, y] = k.split(':').map(Number), A = S.hhs[x], B = S.hhs[y], v = R[k]; if (!A || !B || !A.members.length || !B.members.length) { delete R[k]; continue; } if (day % 7 === 0) { R[k] = Math.round(v * 0.97 * 10) / 10; if (Math.abs(R[k]) < 0.5) { delete R[k]; continue; } }
+    if (v <= -30 && A.sett === B.sett && rng(S) < 0.04) { const flip = rng(S) < 0.5, ag = adult(flip ? A : B)[0], vi = adult(flip ? B : A)[0]; if (ag && vi && !(ag.fight >= 0)) { ag.fight = vi.id; ag.fightT = S.t + 17 * 60; ag.blood = 0; if (rng(S) < 0.6) log(S, 'Вражда дворов ' + A.sur + ' и ' + B.sur + ' (' + S.setts[A.sett].name + '): ' + full(ag) + ' грозится проучить обидчиков. ' + full(vi) + ' ходит с оглядкой.', [ag.id, vi.id], 'talk'); } }
+    else if (v <= -15 && v > -30 && S.agents[S.priest] && S.agents[S.priest].alive && rng(S) < 0.012) { hrelAdd(S, x, y, 25); log(S, cap(full(S.agents[S.priest])) + ' помирил дворы ' + A.sur + ' и ' + B.sur + ': ударили по рукам на церковном дворе.', [S.priest], 'church'); }
+    else if (v >= 30) { for (const [P, Q] of [[A, B], [B, A]]) if (P.food < P.members.length * 2 && Q.food > Q.members.length * 12 + 15) { Q.food -= 10; P.food += 10; hrelAdd(S, x, y, 2); if (rng(S) < 0.3) log(S, 'Двор ' + Q.sur + ' выручил родню — двор ' + P.sur + ': 10 мер зерна до урожая.', [Q.members[0]], 'alms'); break; } }
+  }
 }
 // ---------- поля: стадии полос ----------
 function stripOf(f, x, y) { return f.sx ? Math.floor((x - f.x) * 3 / f.w) : Math.floor((y - f.y) * 3 / f.h); }
@@ -1153,7 +1184,7 @@ function strike(S, a, v, first) {
   }
   if (first && seen) { a.wanted = Math.max(a.wanted || 0, S.t + (lethal ? 28 : 2) * DAY); a.crime = Math.max(a.crime || 0, lethal ? 2 : 1); a.infamy = (a.infamy || 0) + (lethal ? 5 : 1); }
   if (lethal) {
-    S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg }); if (first) mem(S, a, 'На моих руках кровь: ' + full(v) + '.');
+    hrelAdd(S, a.hh, v.hh, -60); S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg }); if (first) mem(S, a, 'На моих руках кровь: ' + full(v) + '.');
     for (const o of S.agents) if (o.alive && o !== a && !o.ctl && fighter(o) && isKin(o, v)) { o.fight = a.id; o.fightT = S.t + 4 * DAY; o.blood = 1; o.rel[a.id] = (o.rel[a.id] || 0) - 40; }
     if (first && !seen) (S.corpses = S.corpses || []).push({ id: v.id, x: v.x, y: v.y, t: S.t, by: a.id });
     log(S, cap(full(v)) + ' ' + G(v, 'убит', 'убита') + (first || !a.blood ? ' в драке' : ' из мести') + '. Удар ' + G(a, 'нанёс', 'нанесла') + ' ' + full(a) + (!first ? '.' : seen ? ' — на глазах у людей' + (helpers ? ', мужики бросились на убийцу.' : '.') : '. Свидетелей не было.'), [v.id, a.id], 'death');
