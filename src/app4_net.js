@@ -14,7 +14,7 @@ function applyCold(s, m) {
   if (m.hh) for (const r of m.hh) s.hhs[r.id] = r;
   if (m.b) for (const r of m.b) s.blds[r.id] = r;
   if (m.f) for (const r of m.f) s.fields[r.id] = r;
-  if (m.st) { for (const r of m.st) s.setts[r.id] = Object.assign(s.setts[r.id] || {}, r); if (s === S) buildPlaces(); }
+  if (m.st) { for (const r of m.st) s.setts[r.id] = Object.assign(s.setts[r.id] || {}, r); if (s === S && placeEls.length !== s.setts.length) buildPlaces(); }
   if (m.g) Object.assign(s, m.g);
   if (m.ter) { s.tt = Uint8Array.from(m.ter.tt); s.th = Int8Array.from(m.ter.th); }
   if (m.h) for (const r of m.h) { const a = s.agents[r[0]]; if (!a) continue; if (!(fpDirectT > 0 && r[0] === s.player)) { a.x = r[1] / 100; a.y = r[2] / 100; a.dir = r[3] / 100; } a.act = r[4]; a.inside = !!(r[5] & 1); a.bld = r[6]; a.wlab = r[7] || ''; a.task = r[8] || ''; }

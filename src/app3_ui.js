@@ -6,7 +6,7 @@ let speed = 1, lastSpeed = 1;
 function setSpeed(v) { if (ONLINE) v = 1; speed = v; if (v) lastSpeed = v; document.querySelectorAll('#pace button[data-sp]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.sp === v))); }
 $('#pace').addEventListener('click', e => { const b = e.target.closest('button[data-sp]'); if (b) setSpeed(+b.dataset.sp); });
 let toastT = 0; function toast(msg, sec) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); toastT = sec || 4.5; }
-document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b))); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.pane)); if (b.dataset.pane === 'folk') drawFolk(); }));
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b))); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.pane)); if (b.dataset.pane === 'folk') drawFolk(); if (b.dataset.pane === 'land') drawLand(); }));
 const MARK = { death: '†', birth: '✶', wed: '❦', crown: '♛', season: '☙', feast: '✦', road: '➳', build: '⌂', alms: '✚', work: '⚒', talk: '❧' };
 let chronKey = '';
 function drawChron() {
@@ -54,7 +54,7 @@ function drawCard() {
       const where = a.inside && a.bld >= 0 ? ' · ' + S.blds[a.bld].name : '';
       h += '<div class="now"><b>Сейчас: ' + esc(Sim.actLabel(S, a) + where) + '</b><q>' + esc(a.thought || '…') + '</q></div>';
       h += '<h3>Состояние</h3>' + need('Сытость', a.sat) + need('Бодрость', a.rest) + need('Общение', a.soc) + need('Вера', a.pie) + need('Здоровье', a.hp);
-      h += '<h3>Дом и двор</h3><dl><dt>Дом</dt><dd><a data-b="' + a.home + '">' + esc(S.blds[a.home].name) + '</a></dd>' + (hh.kind === 'castle' ? '<dt>Стол</dt><dd>из королевского амбара</dd>' : '<dt>Припасы</dt><dd>' + Math.round(hh.food) + ' мер</dd>') + '<dt>Монеты</dt><dd>' + Math.round(hh.coins) + '</dd>' + (hh.field >= 0 ? '<dt>Надел</dt><dd>три полосы: озимь, ярь, пар</dd>' : '') + '</dl>';
+      h += '<h3>Дом и двор</h3><dl><dt>Дом</dt><dd><a data-b="' + a.home + '">' + esc(S.blds[a.home].name) + '</a></dd>' + (hh.kind === 'castle' ? '<dt>Стол</dt><dd>из королевского амбара</dd>' : '<dt>Припасы</dt><dd>' + Math.round(hh.food) + ' мер</dd>') + '<dt>Монеты</dt><dd>' + Math.round(hh.coins) + '</dd>' + (hh.cls !== undefined ? '<dt>Достаток</dt><dd>' + Sim.CLS[hh.cls] + '</dd>' : '') + (hh.field >= 0 ? '<dt>Надел</dt><dd>три полосы: озимь, ярь, пар</dd>' : '') + '</dl>';
     }
     const fam = []; if (a.spouse >= 0) fam.push(['Супруг' + Sim.G(a, 'а', ''), [A(a.spouse)]]); if (a.betro >= 0) fam.push([Sim.G(a, 'Невеста', 'Жених'), [A(a.betro)]]); if (a.father >= 0) fam.push(['Отец', [A(a.father)]]); if (a.mother >= 0) fam.push(['Мать', [A(a.mother)]]); if (a.kids.length) fam.push(['Дети', a.kids.map(A)]);
     if (fam.length) h += '<h3>Семья</h3><dl>' + fam.map(f => '<dt>' + f[0] + '</dt><dd>' + f[1].map(link).join(', ') + '</dd>').join('') + '</dl>';
@@ -88,6 +88,21 @@ $('#makeForm').addEventListener('submit', e => {
 });
 $('#btnNew').addEventListener('click', () => $('#ask').classList.add('on')); $('#askNo').addEventListener('click', () => $('#ask').classList.remove('on'));
 $('#askYes').addEventListener('click', () => { $('#ask').classList.remove('on'); try { localStorage.removeItem(KEY); } catch (e) { } startWorld(Sim.create((Math.random() * 1e9) | 0)); toast('Новый мир. Год ' + Sim.Y0 + ', король Эдмунд II на троне.'); });
+const CLSC = ['#b33a2a', '#c9803a', '#a9a27a', '#7aa34f', '#c9a44a', '#8fb0e6'];
+function drawLand() {
+  if (!$('#land').classList.contains('on')) return; const u = S.unrest || 0, mood = u < 4 ? 'В королевстве спокойно.' : u < 9 ? 'Народ ворчит, но терпит.' : u < 16 ? 'Нужда и злость растут. До бунта недалеко.' : 'Край на грани бунта.';
+  let h = '<p class="big">' + mood + '</p><p>Недовольство ' + u + ' · краж с начала летописи: ' + (S.crimes || 0) + '</p><div class="leg">' + Sim.CLS.map((n, i) => '<span><i style="background:' + CLSC[i] + '"></i>' + n + '</span>').join('') + '</div>';
+  for (const st of S.setts) { const so = st.soc; if (!so || !so.pop) continue; h += '<h4><span>' + esc(st.name) + '</span><small>' + so.pop + ' ' + Sim.plural(so.pop, 'житель', 'жителя', 'жителей') + '</small></h4><div class="mix">' + so.cls.map((n, i) => n ? '<i style="width:' + (n / so.pop * 100).toFixed(1) + '%;background:' + CLSC[i] + '" title="' + Sim.CLS[i] + ': ' + n + '"></i>' : '').join('') + '</div><p>' + (so.hungry ? 'впроголодь живут ' + so.hungry + ' · ' : '') + 'краж за месяц: ' + Math.round(so.crime) + ' · недовольство ' + so.unrest + '</p>'; }
+  if (!S.setts.some(st => st.soc && st.soc.pop)) h += '<p>Писец ещё считает дворы. Загляните завтра.</p>'; const el = $('#landBody'); if (el._h !== h) { el.innerHTML = h; el._h = h; }
+}
+let ovlOn = false, ovlMesh = null;
+$('#ovlBtn').addEventListener('click', () => { ovlOn = !ovlOn; $('#ovlBtn').textContent = ovlOn ? 'Убрать метки достатка' : 'Показать достаток на карте'; drawOverlay(); });
+function drawOverlay() {
+  if (!ovlMesh) { ovlMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({ fog: false, depthTest: false, transparent: true, opacity: 0.92 }), 400); ovlMesh.frustumCulled = false; ovlMesh.renderOrder = 6; scene.add(ovlMesh); }
+  ovlMesh.visible = ovlOn; if (!ovlOn) return; let n = 0; const d = new THREE.Object3D(), c = new THREE.Color();
+  for (const h of S.hhs) { if (!h.members.length || h.cls === undefined || n >= 400) continue; const b = S.blds[h.home]; if (!b) continue; d.position.set(b.x + b.w / 2, groundY(b.x + b.w / 2, b.y + b.h / 2) + 3.4, b.y + b.h / 2); d.updateMatrix(); ovlMesh.setMatrixAt(n, d.matrix); ovlMesh.setColorAt(n, c.set(CLSC[h.cls])); n++; }
+  ovlMesh.count = n; ovlMesh.instanceMatrix.needsUpdate = true; if (ovlMesh.instanceColor) ovlMesh.instanceColor.needsUpdate = true;
+}
 function drawTop() {
   const m = S.t % DAY, hh = String((m / 60) | 0).padStart(2, '0'), mm = String(m % 60).padStart(2, '0'); $('#clock').textContent = hh + ':' + mm;
   const day = Sim.dayOf(S); $('#date').textContent = Sim.dateStr(S) + ' · ' + Sim.WDAYS[day % 7];
@@ -134,7 +149,7 @@ function tick(dt) {
   const me = S.agents[S.player]; ring2.visible = !!(me && me.alive && !me.inside && RX[me.id] !== undefined); if (ring2.visible) ring2.position.set(RX[me.id], RY[me.id] + 0.05, RZ[me.id]);
   renderer.render(scene, camera); drawLabels(dt);
   uiT -= dt; if (uiT <= 0) { uiT = 0.25; drawTop(); updateWindows(hr); drawMini(); if (sel.agent >= 0 || sel.bld >= 0) drawCard(); drawChron(); if (S.player >= 0) drawPlay(); }
-  slowT -= dt; if (slowT <= 0) { slowT = 2; drawRealm(); drawFolk(); }
+  slowT -= dt; if (slowT <= 0) { slowT = 2; drawRealm(); drawFolk(); drawLand(); drawOverlay(); }
   saveT += dt; if (saveT > 90) { saveT = 0; saveWorld(); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('#toast').classList.remove('on'); }
 }

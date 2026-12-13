@@ -104,6 +104,10 @@ body.fp #hint,body.fp #side,body.fp #card,body.fp #mini{display:none!important}b
 #folkList button:hover{background:rgba(42,75,134,.08)}
 #folkList small{font:400 12px var(--ui);color:var(--ink-soft);white-space:nowrap}
 #folkList h4{margin:9px 0 2px;font:700 11px/1.4 var(--ui);letter-spacing:.07em;text-transform:uppercase;color:var(--rubric)}
+#land h4{margin:11px 0 3px;font:700 12px/1.4 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--rubric);display:flex;justify-content:space-between}#land h4 small{color:var(--ink-soft);font-weight:500;letter-spacing:0;text-transform:none}
+#land .mix{display:flex;height:9px;border-radius:1px;overflow:hidden;background:rgba(224,210,173,.12)}#land .mix i{display:block;height:100%}
+#land p{margin:3px 0 0;font:400 13px/1.35 var(--ui);color:var(--ink-soft)}#land .big{font:500 15px/1.35 var(--text);color:var(--ink);margin:0 0 4px}#land .leg{display:flex;flex-wrap:wrap;gap:3px 10px;font:400 12px var(--ui);color:var(--ink-soft);margin:6px 0 2px}#land .leg i{display:inline-block;width:9px;height:9px;margin-right:4px;border-radius:1px}
+#tabs button{font-size:13px!important;letter-spacing:.03em!important}
 #make label{display:block;font:700 11px/1.4 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:7px 0 2px}
 #make input,#make select{width:100%;border:1px solid rgba(224,210,173,.4);background:rgba(0,0,0,.32);border-radius:2px;padding:5px 8px;font:400 14.5px var(--ui);color:var(--ink)}
 #make .row{display:flex;gap:8px}#make .row>div{flex:1;min-width:0}
@@ -117,6 +121,7 @@ body.fp #hint,body.fp #side,body.fp #card,body.fp #mini{display:none!important}b
   <div id="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-pane="chron">Летопись</button>
     <button role="tab" aria-selected="false" data-pane="folk">Жители</button>
+    <button role="tab" aria-selected="false" data-pane="land">Край</button>
     <button role="tab" aria-selected="false" data-pane="make">Свой герой</button>
   </div>
   <div id="chron" class="pane on" role="tabpanel"></div>
@@ -124,6 +129,7 @@ body.fp #hint,body.fp #side,body.fp #card,body.fp #mini{display:none!important}b
     <input id="folkQ" type="search" placeholder="Имя, ремесло или деревня" aria-label="Поиск жителя">
     <div id="folkList"></div>
   </div>
+  <div id="land" class="pane" role="tabpanel"><div id="landBody"></div><button class="act ghost" id="ovlBtn" type="button" style="margin-top:10px">Показать достаток на карте</button></div>
   <div id="make" class="pane" role="tabpanel">
     <p id="mkIntro">Новый житель придёт в Элдмир по тракту, получит дом и станет вашим: вы решаете, куда идти и чем заняться.</p>
     <div id="mine"><p id="mineText"></p><button class="act" id="mineGo" type="button">Показать меня</button></div>
