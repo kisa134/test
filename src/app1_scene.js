@@ -17,7 +17,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = C(0x5f6a73); scene.fog = new THREE.Fog(0x5f6a73, 300, 380);
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900);
+const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900), camP = new THREE.PerspectiveCamera(74, 1, 0.06, 600); let camera = camO, fp = false, fpYaw = 0, fpPitch = -0.06, fpMoveT = 0;
+function setFP(on) { const me = S && S.agents[S.player]; if (on && (!me || !me.alive)) { on = false; } fp = on; camera = on ? camP : camO; if (on) { fpYaw = Math.atan2(Math.cos(me.dir), Math.sin(me.dir)); fpPitch = -0.06; cam.follow = me.id; } document.body.classList.toggle('fp', on); }
 const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
 const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x6b5a3c, 1.5);
 scene.add(sun, sun.target, hemi);
@@ -26,7 +27,8 @@ const cam = { x: 42, z: 50, yaw: Math.PI / 4, zoom: 1.3, el: 0.66, follow: -1 };
 const groundY = (x, z) => { const tx = clamp(Math.floor(x), 0, W - 1), ty = clamp(Math.floor(z), 0, H - 1); return hOf(S.th[ty * W + tx]); };
 function placeCamera() {
   const w = renderer.domElement.clientWidth || innerWidth, h = renderer.domElement.clientHeight || innerHeight, a = w / h, hh = 20 / cam.zoom;
-  camera.left = -hh * a; camera.right = hh * a; camera.top = hh; camera.bottom = -hh;
+  if (fp) { const me = S.agents[S.player]; if (!me || !me.alive || me.away) setFP(false); else { const x = RX[me.id] !== undefined ? RX[me.id] : me.x, z = RX[me.id] !== undefined ? RZ[me.id] : me.y, y = groundY(x, z) + 0.98, cp = Math.cos(fpPitch); cam.x = x; cam.z = z; camP.aspect = a; camP.position.set(x, y, z); camP.lookAt(x + Math.sin(fpYaw) * cp, y + Math.sin(fpPitch), z + Math.cos(fpYaw) * cp); camP.updateProjectionMatrix(); camP.updateMatrixWorld(); return; } }
+  const camera = camO; camera.left = -hh * a; camera.right = hh * a; camera.top = hh; camera.bottom = -hh;
   const ty = 0.3, d = 320;
   camera.position.set(cam.x + Math.sin(cam.yaw) * Math.cos(cam.el) * d, ty + Math.sin(cam.el) * d, cam.z + Math.cos(cam.yaw) * Math.cos(cam.el) * d);
   camera.lookAt(cam.x, ty, cam.z); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
@@ -47,7 +49,7 @@ function setLight(hr) {
   if (day) { const p = (hr - 5.2) / 15; ang = Math.PI * (0.15 + 0.7 * p); el = 0.28 + Math.sin(p * Math.PI) * 0.75; } else { ang = Math.PI * 0.7; el = 0.85; }
   const dx = Math.cos(ang) * Math.cos(el), dy = Math.sin(el), dz = 0.45 * Math.cos(el) + 0.2;
   sun.target.position.set(cam.x, 0, cam.z); sun.position.set(cam.x + dx * 150, dy * 150, cam.z + dz * 150);
-  const s = clamp(27 / cam.zoom, 22, 75), sc = sun.shadow.camera; if (sc.right !== s) { sc.left = -s; sc.right = s; sc.top = s; sc.bottom = -s; sc.updateProjectionMatrix(); }
+  const s = fp ? 38 : clamp(27 / cam.zoom, 22, 75), sc = sun.shadow.camera; if (sc.right !== s) { sc.left = -s; sc.right = s; sc.top = s; sc.bottom = -s; sc.updateProjectionMatrix(); }
   nightF = hr < 5 || hr > 20.6 ? 1 : hr < 6.2 ? (6.2 - hr) / 1.2 : hr > 18.9 ? (hr - 18.9) / 1.7 : 0;
 }
 

@@ -1,12 +1,15 @@
 
 // ---------- жители ----------
 const CAP = 1536; let slotN = 0;
-const bodyG = new THREE.CylinderGeometry(0.12, 0.2, 0.5, 6); bodyG.translate(0, 0.25, 0);
-const headG = new THREE.IcosahedronGeometry(0.135, 0); headG.translate(0, 0.62, 0);
-const hatG = new THREE.CylinderGeometry(0.06, 0.17, 0.13, 6); hatG.translate(0, 0.77, 0);
+const bodyG = boxesGeo([[0.25, 0.3, 0.15, 0, 0.45, 0], [0.095, 0.3, 0.11, -0.065, 0.15, 0], [0.095, 0.3, 0.11, 0.065, 0.15, 0], [0.075, 0.28, 0.09, -0.165, 0.44, 0], [0.075, 0.28, 0.09, 0.165, 0.44, 0]]);
+const headG = new THREE.BoxGeometry(0.17, 0.17, 0.17); headG.translate(0, 0.69, 0);
+const hatG = new THREE.BoxGeometry(0.2, 0.07, 0.2); hatG.translate(0, 0.81, 0);
+const torsoG = new THREE.BoxGeometry(0.25, 0.3, 0.15); torsoG.translate(0, 0.45, 0); const legG = new THREE.BoxGeometry(0.095, 0.3, 0.11); legG.translate(0, -0.15, 0); const armG = new THREE.BoxGeometry(0.075, 0.28, 0.09); armG.translate(0, -0.14, 0);
 const pm = () => new THREE.MeshLambertMaterial({ flatShading: true });
-const bodies = new THREE.InstancedMesh(bodyG, pm(), CAP), heads = new THREE.InstancedMesh(headG, pm(), CAP), hats = new THREE.InstancedMesh(hatG, pm(), CAP);
-for (const m of [bodies, heads, hats]) { m.castShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); }
+const bodies = new THREE.InstancedMesh(torsoG, pm(), CAP), heads = new THREE.InstancedMesh(headG, pm(), CAP), hats = new THREE.InstancedMesh(hatG, pm(), CAP), legsM = new THREE.InstancedMesh(legG, pm(), CAP * 2), armsM = new THREE.InstancedMesh(armG, pm(), CAP * 2);
+const mT = new THREE.Matrix4(), mR = new THREE.Matrix4(), mL = new THREE.Matrix4(), tmpL = new THREE.Color();
+const limb = (mesh, k, base, px, py, ang) => { mT.makeTranslation(px, py, 0); mR.makeRotationX(ang); mL.multiplyMatrices(base, mT).multiply(mR); mesh.setMatrixAt(k, mL); };
+for (const m of [bodies, heads, hats, legsM, armsM]) { m.castShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); }
 const ROLEC = { king: C(0x7a1f2b), queen: C(0x2c4a8a), prince: C(0xa33a2e), princess: C(0x4a6fb0), steward: C(0x2f4f3a), knight: C(0x9aa3ad), guard: C(0x8f2a22), priest: C(0x26221f), smith: C(0x5a4433), baker: C(0xe6dcc6), miller: C(0xd8d2c0), innkeeper: C(0xb08a2e), merchant: C(0x3d6b6b), minstrel: C(0xd9a520), woodcutter: C(0x3f5d33), fisher: C(0x5d7a8c), shepherd: C(0x9a9484), elder: C(0x8c8578) };
 const PEAS = [0x8a7550, 0x6f7b4a, 0x93714a, 0x7d6a58, 0x86684a].map(C), WOM = [0x7a5a6a, 0x4f6a8a, 0x8a4f3a, 0x5f7a5a, 0x8a7a4a].map(C), KID = [0xc98a4a, 0x7aa0b8, 0xb86a6a, 0x8ab07a].map(C), SKIN = [0xe2b98f, 0xd9a981, 0xecc7a0].map(C);
 const HATC = { king: C(0xd9b23a), queen: C(0xd9b23a), prince: C(0xd9b23a), princess: C(0xd9b23a), knight: C(0x6b7480), guard: C(0x6b7480), merchant: C(0x2b2118), minstrel: C(0xa3271c), baker: C(0xf2ecdc), shepherd: C(0xcdb36a), woodcutter: C(0x2f4526), steward: C(0x1f2f25) }, COIF = C(0xefe8d8), STRAW = C(0xcdb36a);
@@ -21,9 +24,9 @@ function paintPeople() {
     else if (a.role === 'house') { c = S.hhs[a.hh].kind === 'castle' ? ROLEC.princess : WOM[a.id % 5]; hat = a.spouse >= 0 || a.widow ? COIF : null; }
     else { c = a.sex === 'f' ? WOM[a.id % 5] : PEAS[a.id % 5]; hat = a.sex === 'f' ? COIF : a.id % 3 === 0 ? STRAW : null; }
     if (a.age < 15 && a.hh === royal) hat = HATC.king;
-    a._c = c; bodies.setColorAt(s, c); heads.setColorAt(s, SKIN[a.id % 3]); hats.setColorAt(s, hat || c); a._hat = !!hat;
+    a._c = c; bodies.setColorAt(s, c); heads.setColorAt(s, SKIN[a.id % 3]); hats.setColorAt(s, hat || c); a._hat = !!hat; tmpL.copy(c).multiplyScalar(0.6); legsM.setColorAt(s * 2, tmpL); legsM.setColorAt(s * 2 + 1, tmpL); tmpL.copy(c).multiplyScalar(0.88); armsM.setColorAt(s * 2, tmpL); armsM.setColorAt(s * 2 + 1, tmpL);
   }
-  for (const m of [bodies, heads, hats]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  for (const m of [bodies, heads, hats, legsM, armsM]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
 }
 function storePrev() { const ag = S.agents; for (let i = 0; i < ag.length; i++) { PX[i] = ag[i].x; PY[i] = ag[i].y; } }
 const RX = [], RZ = [];
@@ -31,7 +34,7 @@ function drawPeople(alpha, time, dt) {
   const ag = S.agents, n = ag.length; let stale = false;
   for (let i = 0; i < n; i++) {
     const a = ag[i], s = a._s; if (s === undefined) { stale = true; continue; } if (s < 0) { RX[i] = undefined; continue; }
-    if (!a.alive || a.inside || a.away) { bodies.setMatrixAt(s, ZERO); heads.setMatrixAt(s, ZERO); hats.setMatrixAt(s, ZERO); RX[i] = undefined; continue; }
+    if (!a.alive || a.inside || a.away) { bodies.setMatrixAt(s, ZERO); heads.setMatrixAt(s, ZERO); hats.setMatrixAt(s, ZERO); for (let q = 0; q < 2; q++) { legsM.setMatrixAt(s * 2 + q, ZERO); armsM.setMatrixAt(s * 2 + q, ZERO); } RX[i] = undefined; continue; }
     let px = PX[i], py = PY[i]; if (px === undefined || Math.abs(px - a.x) + Math.abs(py - a.y) > 2.5) { px = a.x; py = a.y; }
     const walking = a.act === 'walk'; const jx = walking ? 0 : (hash(i, 1, 3) - 0.5) * 0.5, jz = walking ? 0 : (hash(i, 2, 3) - 0.5) * 0.5;
     const tx = px + (a.x - px) * alpha + jx, tz = py + (a.y - py) * alpha + jz;
@@ -40,9 +43,13 @@ function drawPeople(alpha, time, dt) {
     const sc = (a.age < 15 ? 0.5 + a.age * 0.03 : a.sex === 'f' ? 0.94 : 1) * 1.22; let y = RY[i], lean = 0;
     if (walking) y += Math.abs(Math.sin(time * 9 + i)) * 0.05; else if (WALKY[a.act]) lean = Math.sin(time * 4.5 + i) * 0.28 + 0.2; else if (a.act === 'play' || a.act === 'bonfire' || a.act === 'feast' || a.act === 'wedding') y += Math.abs(Math.sin(time * 6 + i * 1.7)) * 0.09;
     dummy.position.set(RX[i], y, RZ[i]); dummy.rotation.set(0, 0, 0); dummy.rotation.y = -a.dir + Math.PI / 2; dummy.rotation.x = lean; dummy.scale.set(sc, a.age > 64 ? sc * 0.93 : sc, sc); dummy.updateMatrix();
+    if (fp && i === S.player) { bodies.setMatrixAt(s, ZERO); heads.setMatrixAt(s, ZERO); hats.setMatrixAt(s, ZERO); for (let q = 0; q < 2; q++) { legsM.setMatrixAt(s * 2 + q, ZERO); armsM.setMatrixAt(s * 2 + q, ZERO); } continue; }
     bodies.setMatrixAt(s, dummy.matrix); heads.setMatrixAt(s, dummy.matrix); hats.setMatrixAt(s, a._hat ? dummy.matrix : ZERO);
+    const sw = walking ? Math.sin(time * 10 + i) * 0.7 : 0, wk = WALKY[a.act] ? -0.9 + Math.sin(time * 4.5 + i) * 0.7 : 0.04;
+    limb(legsM, s * 2, dummy.matrix, -0.065, 0.3, sw); limb(legsM, s * 2 + 1, dummy.matrix, 0.065, 0.3, -sw); limb(armsM, s * 2, dummy.matrix, -0.165, 0.58, walking ? -sw * 0.8 : wk); limb(armsM, s * 2 + 1, dummy.matrix, 0.165, 0.58, walking ? sw * 0.8 : wk);
   }
   if (stale) paintPeople();
+  legsM.count = armsM.count = slotN * 2; legsM.instanceMatrix.needsUpdate = armsM.instanceMatrix.needsUpdate = true;
   bodies.count = heads.count = hats.count = slotN; bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = hats.instanceMatrix.needsUpdate = true;
 }
 const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 28), new THREE.MeshBasicMaterial({ color: 0xffd35a, transparent: true, opacity: 0.95, depthTest: false })); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 5; ring.visible = false; scene.add(ring);
@@ -56,7 +63,7 @@ function updateWindows(hr) {
 
 // ---------- надписи и реплики ----------
 const labels = $('#labels'), v3 = new THREE.Vector3();
-function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x * 0.5 + 0.5) * innerWidth, (-v3.y * 0.5 + 0.5) * innerHeight]; }
+function toScreen(x, y, z) { v3.set(x, y, z).project(camera); if (v3.z > 1) return [-9999, -9999]; return [(v3.x * 0.5 + 0.5) * innerWidth, (-v3.y * 0.5 + 0.5) * innerHeight]; }
 let placeEls = [];
 function buildPlaces() { placeEls.forEach(e => e.el.remove()); placeEls = S.setts.map((st, i) => { const el = document.createElement('div'); el.className = 'place'; el.textContent = st.name; const sm = document.createElement('small'); sm.textContent = ['королевский замок', 'город и торг', 'деревня пахарей', 'деревня пахарей', 'рыбаки и мельница', 'хутор дровосеков'][i] || ''; el.appendChild(sm); labels.appendChild(el); return { el, x: st.cx + 0.5, z: i === 0 ? st.cy - 9 : st.cy - 1, y: i === 0 ? 8.5 : 3.6 }; }); }
 const says = []; const tagEl = document.createElement('div'); tagEl.className = 'tag'; labels.appendChild(tagEl);
@@ -85,18 +92,19 @@ cv.addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { cam.zoom = clamp(cam.zoom * d / pinch.d, 0.3, 9); let da = an - pinch.an; if (da > 3) da -= 6.283; if (da < -3) da += 6.283; cam.yaw -= da; } pinch = { d, an }; dragMoved = 99; return; }
   dragMoved += Math.abs(dx) + Math.abs(dy); if (dragMoved < 5) return;
+  if (fp) { fpYaw -= dx * 0.005; fpPitch = clamp(fpPitch - dy * 0.004, -1.2, 1.2); return; }
   if (p.b === 2 || e.shiftKey) cam.yaw -= dx * 0.006; else pan(dx, dy);
 });
 const endPtr = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); pinch = null; if (!ptrs.size) cv.classList.remove('drag'); if (p && dragMoved < 5 && e.type === 'pointerup' && p.b === 0) click(e.clientX, e.clientY, e.ctrlKey || e.altKey || e.metaKey); };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 9); }, { passive: false });
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { select(-1); } });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { if (fp) setFP(false); select(-1); } if (e.code === 'KeyV' && S.agents[S.player]) { setFP(!fp); drawPlay(); } if (fp && e.code === 'KeyF') { const m = doCmd('hit'); if (m) toast(m); } if (fp && e.code === 'KeyE') { const m = doCmd('talk'); if (m) toast(m); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
-function keyCam(dt) { const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
+function keyCam(dt) { if (fp) { if (keys.KeyA || keys.ArrowLeft) fpYaw += dt * 2.2; if (keys.KeyD || keys.ArrowRight) fpYaw -= dt * 2.2; fpMoveT -= dt; if ((keys.KeyW || keys.ArrowUp) && fpMoveT <= 0) { fpMoveT = 0.3; const me = S.agents[S.player]; if (me) doCmd('move', clamp(Math.floor(me.x + Math.sin(fpYaw) * 3.2), 0, W - 1), clamp(Math.floor(me.y + Math.cos(fpYaw) * 3.2), 0, H - 1)); } return; } const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
 const ro = new THREE.Vector3(), rd = new THREE.Vector3();
 function groundHit(cx, cy) {
-  ro.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1, -1).unproject(camera); camera.getWorldDirection(rd);
-  let t = (ro.y - 9) / -rd.y; for (let k = 0; k < 2400; k++, t += 0.08) { const x = ro.x + rd.x * t, y = ro.y + rd.y * t, z = ro.z + rd.z * t; if (y < -0.6) break; const tx = Math.floor(x), ty = Math.floor(z); if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue; const tt = S.tt[ty * W + tx]; const h = hOf(S.th[ty * W + tx]) + (tt === T.BUILD ? 1.9 : tt === T.WALL ? 2.3 : 0); if (y <= h) return { tx, ty, build: tt === T.BUILD }; }
+  ray.setFromCamera(rayV.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1), camera); ro.copy(ray.ray.origin); rd.copy(ray.ray.direction); if (rd.y > -0.02) return null;
+  let t = Math.max(0, (ro.y - 9) / -rd.y); for (let k = 0; k < 2400; k++, t += 0.08) { const x = ro.x + rd.x * t, y = ro.y + rd.y * t, z = ro.z + rd.z * t; if (y < -0.6) break; const tx = Math.floor(x), ty = Math.floor(z); if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue; const tt = S.tt[ty * W + tx]; const h = hOf(S.th[ty * W + tx]) + (tt === T.BUILD ? 1.9 : tt === T.WALL ? 2.3 : 0); if (y <= h) return { tx, ty, build: tt === T.BUILD }; }
   return null;
 }
 function click(cx, cy, e2) {

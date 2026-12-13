@@ -83,7 +83,7 @@ function buildFalls() {
 function ambFrame(dt, time) {
   faunaFrame(time);
   fallTex.offset.y += dt * 1.6; for (const m of mists) { const ph = fract(time * 0.35 + m.k / 3); m.sp.position.set(m.x + Math.sin(time + m.k * 2) * 0.2, m.y + ph * (0.5 + m.h * 0.25), m.z + Math.cos(time * 0.8 + m.k) * 0.2); m.sp.scale.setScalar((0.5 + ph * 1.3) * Math.sin(Math.PI * ph) + 0.01); }
-  const hr = (S.t % DAY) / 60, sf = seasonF(), day = 1 - nightF, R = clamp(30 / cam.zoom, 12, 46), lf = 0.22 + 0.78 * day;
+  const hr = (S.t % DAY) / 60, sf = seasonF(), day = 1 - nightF, R = fp ? 28 : clamp(30 / cam.zoom, 12, 46), lf = 0.22 + 0.78 * day;
   WIND.t.value = time; const gust = clamp(0.75 + 0.55 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1), 0.25, 1.4); WIND.g.value = gust;
   cloud.material.opacity = 0.2 * day; cloudTex.offset.x -= dt * 0.006 * gust; cloudTex.offset.y -= dt * 0.0022 * gust;
   // птицы: четыре стаи клином и вороны над замком
