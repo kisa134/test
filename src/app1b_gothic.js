@@ -46,8 +46,10 @@ function buildTorches() {
   const gate = S.spots.gate && S.spots.gate[0]; if (gate) { put(gate[0] - 1.2, gate[1] + 1.4, 18, true); put(gate[0] + 2.2, gate[1] + 1.4, 0, false); }
   const ch = S.blds[S.churchB]; put(ch.dx + 1.6, ch.dy + 0.9, 16, true);
   for (let i = 2; i < S.setts.length; i++) { const st = S.setts[i]; let x = st.cx + 0.5, z = st.cy + 0.5; for (let k = 0; k < 12 && (S.tt[Math.floor(z) * W + Math.floor(x)] === T.BUILD || S.tt[Math.floor(z) * W + Math.floor(x)] === T.WATER); k++) x += 1; put(x, z, 14, i < 5); }
+  buildAmbient();
 }
 function gothFrame(dt, time) {
+  ambFrame(dt, time);
   const d = 320; scene.fog.color.copy(scene.background); scene.fog.near = d - 12 / cam.zoom; scene.fog.far = d + 66 / cam.zoom;
   const me = S.agents[S.player]; let hx = cam.x, hz = cam.z, mine = false;
   if (me && me.alive && !me.away && !me.inside && RX[me.id] !== undefined) { hx = RX[me.id]; hz = RZ[me.id]; mine = true; }

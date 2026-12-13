@@ -103,12 +103,12 @@ function buildTerrain() {
   const uv = new Float32Array(pos.length / 3 * 2); for (let k = 0, n = pos.length / 3; k < n; k++) { const px = pos[k * 3], py = pos[k * 3 + 1], pz = pos[k * 3 + 2]; if (k < topCount) { uv[k * 2] = px / 6; uv[k * 2 + 1] = pz / 6; } else { uv[k * 2] = (px + pz) / 3; uv[k * 2 + 1] = py / 3; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   for (let c = 0; c < 4; c++) if (cnt[c]) g.addGroup(start[c] * 6, cnt[c] * 6, c); g.addGroup(topCount, pos.length / 3 - topCount, 4);
-  terrain = new THREE.Mesh(g, TERR); terrain.receiveShadow = true; world.add(terrain); colorTerrain();
+  terrain = new THREE.Mesh(g, TERR); terrain.receiveShadow = true; world.add(terrain); colorTerrain(); buildGrass();
 }
 function colorTerrain() {
   const sf = seasonF(), a = terrain.geometry.attributes.color, arr = a.array; let o = 0;
   for (let s = 0; s < W * H; s++) { const i = tOrd[s]; tileColor(i % W, (i / W) | 0, sf, tmpC); if (REAL[tCls[s]]) tmpC.lerp(WHITE, 0.45).multiplyScalar(1.55); for (let k = 0; k < 6; k++) { arr[o++] = tmpC.r; arr[o++] = tmpC.g; arr[o++] = tmpC.b; } }
-  a.needsUpdate = true;
+  a.needsUpdate = true; colorGrass();
 }
 
 // ---------- деревья ----------
@@ -125,7 +125,7 @@ function buildTrees() {
   const tg = new THREE.CylinderGeometry(0.06, 0.1, 0.5, 5); tg.translate(0, 0.25, 0);
   const cg = new THREE.ConeGeometry(0.42, 1.25, 6); cg.translate(0, 0.95, 0);
   const bg = new THREE.IcosahedronGeometry(0.5, 0); bg.translate(0, 0.85, 0);
-  const lm = () => new THREE.MeshLambertMaterial({ flatShading: true });
+  const lm = () => windMat(new THREE.MeshLambertMaterial({ flatShading: true }), 0.035);
   const trunk = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ color: TREEC.trunk }), treeList.length), con = new THREE.InstancedMesh(cg, lm(), Math.max(1, nC)), broad = new THREE.InstancedMesh(bg, lm(), Math.max(1, nB));
   const d = new THREE.Object3D(); let ic = 0, ib = 0;
   treeList.forEach((t, i) => { d.position.set(t.x, t.y, t.z); d.rotation.y = t.r * 6.28; d.scale.setScalar(t.s); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix); if (t.con) { t.i = ic; con.setMatrixAt(ic++, d.matrix); } else { d.scale.set(t.s, t.s * (0.8 + t.r * 0.4), t.s); d.updateMatrix(); t.i = ib; broad.setMatrixAt(ib++, d.matrix); } });

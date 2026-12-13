@@ -1232,12 +1232,12 @@ function buildTerrain() {
   const uv = new Float32Array(pos.length / 3 * 2); for (let k = 0, n = pos.length / 3; k < n; k++) { const px = pos[k * 3], py = pos[k * 3 + 1], pz = pos[k * 3 + 2]; if (k < topCount) { uv[k * 2] = px / 6; uv[k * 2 + 1] = pz / 6; } else { uv[k * 2] = (px + pz) / 3; uv[k * 2 + 1] = py / 3; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   for (let c = 0; c < 4; c++) if (cnt[c]) g.addGroup(start[c] * 6, cnt[c] * 6, c); g.addGroup(topCount, pos.length / 3 - topCount, 4);
-  terrain = new THREE.Mesh(g, TERR); terrain.receiveShadow = true; world.add(terrain); colorTerrain();
+  terrain = new THREE.Mesh(g, TERR); terrain.receiveShadow = true; world.add(terrain); colorTerrain(); buildGrass();
 }
 function colorTerrain() {
   const sf = seasonF(), a = terrain.geometry.attributes.color, arr = a.array; let o = 0;
   for (let s = 0; s < W * H; s++) { const i = tOrd[s]; tileColor(i % W, (i / W) | 0, sf, tmpC); if (REAL[tCls[s]]) tmpC.lerp(WHITE, 0.45).multiplyScalar(1.55); for (let k = 0; k < 6; k++) { arr[o++] = tmpC.r; arr[o++] = tmpC.g; arr[o++] = tmpC.b; } }
-  a.needsUpdate = true;
+  a.needsUpdate = true; colorGrass();
 }
 
 // ---------- деревья ----------
@@ -1254,7 +1254,7 @@ function buildTrees() {
   const tg = new THREE.CylinderGeometry(0.06, 0.1, 0.5, 5); tg.translate(0, 0.25, 0);
   const cg = new THREE.ConeGeometry(0.42, 1.25, 6); cg.translate(0, 0.95, 0);
   const bg = new THREE.IcosahedronGeometry(0.5, 0); bg.translate(0, 0.85, 0);
-  const lm = () => new THREE.MeshLambertMaterial({ flatShading: true });
+  const lm = () => windMat(new THREE.MeshLambertMaterial({ flatShading: true }), 0.035);
   const trunk = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ color: TREEC.trunk }), treeList.length), con = new THREE.InstancedMesh(cg, lm(), Math.max(1, nC)), broad = new THREE.InstancedMesh(bg, lm(), Math.max(1, nB));
   const d = new THREE.Object3D(); let ic = 0, ib = 0;
   treeList.forEach((t, i) => { d.position.set(t.x, t.y, t.z); d.rotation.y = t.r * 6.28; d.scale.setScalar(t.s); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix); if (t.con) { t.i = ic; con.setMatrixAt(ic++, d.matrix); } else { d.scale.set(t.s, t.s * (0.8 + t.r * 0.4), t.s); d.updateMatrix(); t.i = ib; broad.setMatrixAt(ib++, d.matrix); } });
@@ -1407,14 +1407,110 @@ function buildTorches() {
   const gate = S.spots.gate && S.spots.gate[0]; if (gate) { put(gate[0] - 1.2, gate[1] + 1.4, 18, true); put(gate[0] + 2.2, gate[1] + 1.4, 0, false); }
   const ch = S.blds[S.churchB]; put(ch.dx + 1.6, ch.dy + 0.9, 16, true);
   for (let i = 2; i < S.setts.length; i++) { const st = S.setts[i]; let x = st.cx + 0.5, z = st.cy + 0.5; for (let k = 0; k < 12 && (S.tt[Math.floor(z) * W + Math.floor(x)] === T.BUILD || S.tt[Math.floor(z) * W + Math.floor(x)] === T.WATER); k++) x += 1; put(x, z, 14, i < 5); }
+  buildAmbient();
 }
 function gothFrame(dt, time) {
+  ambFrame(dt, time);
   const d = 320; scene.fog.color.copy(scene.background); scene.fog.near = d - 12 / cam.zoom; scene.fog.far = d + 66 / cam.zoom;
   const me = S.agents[S.player]; let hx = cam.x, hz = cam.z, mine = false;
   if (me && me.alive && !me.away && !me.inside && RX[me.id] !== undefined) { hx = RX[me.id]; hz = RZ[me.id]; mine = true; }
   const fl = 0.93 + Math.sin(time * 11) * 0.045 + Math.sin(time * 23.7) * 0.025, r = mine ? 15 : clamp(22 / cam.zoom, 12, 36);
   heroLight.position.set(hx, groundY(hx, hz) + 2.4, hz); heroLight.distance = r; heroLight.intensity = (0.1 + nightF * 0.9) * fl * (mine ? 30 : 13 * r / 12);
   for (const t of torches) { const f = 0.84 + 0.16 * Math.sin(time * 9.3 + t.p) * Math.sin(time * 5.1 + t.p * 2); if (t.light) t.light.intensity = nightF * t.power * f; t.glow.material.opacity = (0.3 + nightF * 0.7) * f; t.glow.scale.setScalar(1.2 + nightF * 1.3); t.flame.scale.y = 0.9 + 0.3 * f; }
+}
+
+// ---------- живой воздух: ветер, трава, птицы, листья, дым, светлячки, блики, куры, тени облаков ----------
+const WIND = { t: { value: 0 }, g: { value: 1 } }, WX = 0.94, WZ = 0.34;
+function windMat(m, amp) {
+  m.onBeforeCompile = sh => { sh.uniforms.uT = WIND.t; sh.uniforms.uG = WIND.g; sh.vertexShader = 'uniform float uT;\nuniform float uG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat wph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.53;\n#else\nfloat wph = 0.0;\n#endif\nfloat wsw = (sin(uT * 1.9 + wph) + 0.5 * sin(uT * 3.7 + wph * 1.7)) * uG;\ntransformed.x += wsw * ' + amp.toFixed(3) + ' * transformed.y * transformed.y;\ntransformed.z += wsw * ' + (amp * 0.6).toFixed(3) + ' * transformed.y * transformed.y;'); };
+  return m;
+}
+const amb = new THREE.Group(); scene.add(amb);
+const ad = new THREE.Object3D(), ac = new THREE.Color(), Z0 = new THREE.Matrix4().makeScale(0, 0, 0), quad = new THREE.PlaneGeometry(1, 1), fract = v => v - Math.floor(v), wrap = (v, lo, span) => lo + ((v - lo) % span + span) % span;
+const imesh = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = !!shadow; for (let i = 0; i < n; i++) m.setMatrixAt(i, Z0); amb.add(m); return m; };
+const softTex = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const s of stops) gr.addColorStop(s[0], s[1]); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+
+// трава
+let grass = null, grassTiles = [];
+const tuftG = (() => { const p = [], nr = []; for (let k = 0; k < 3; k++) { const a = k * 2.1, c = Math.cos(a), s = Math.sin(a), h = 0.26 + k * 0.05, l = 0.07; p.push(-0.035 * c, 0, -0.035 * s, 0.035 * c, 0, 0.035 * s, l * s, h, -l * c); for (let j = 0; j < 3; j++) nr.push(0, 1, 0); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); return g; })();
+const grassMat = windMat(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 1.6);
+function buildGrass() {
+  if (grass) { amb.remove(grass); grass.dispose(); } grassTiles = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = S.tt[y * W + x]; if (t !== T.GRASS && t !== T.PASTURE && t !== T.GRAVE) continue; const n = hash(x, y, 61) < 0.55 ? (hash(x, y, 62) < 0.45 ? 2 : 1) : 0; for (let k = 0; k < n; k++) grassTiles.push(x, y, k); }
+  const n = grassTiles.length / 3; grass = new THREE.InstancedMesh(tuftG, grassMat, Math.max(1, n)); grass.count = n; grass.frustumCulled = false; grass.receiveShadow = true; ad.scale.setScalar(1);
+  for (let i = 0; i < n; i++) { const x = grassTiles[i * 3], y = grassTiles[i * 3 + 1], k = grassTiles[i * 3 + 2]; ad.position.set(x + 0.15 + hash(x, y, 63 + k) * 0.7, hOf(S.th[y * W + x]), y + 0.15 + hash(x, y, 65 + k) * 0.7); ad.rotation.set(0, hash(x, y, 67 + k) * 6.28, 0); ad.scale.setScalar(0.8 + hash(x, y, 69 + k) * 0.9); ad.updateMatrix(); grass.setMatrixAt(i, ad.matrix); }
+  amb.add(grass); colorGrass();
+}
+function colorGrass() { if (!grass) return; const sf = seasonF(), n = grassTiles.length / 3; for (let i = 0; i < n; i++) { const x = grassTiles[i * 3], y = grassTiles[i * 3 + 1]; tileColor(x, y, sf, ac); ac.multiplyScalar(0.8 + hash(x, y, 71 + grassTiles[i * 3 + 2]) * 0.55); grass.setColorAt(i, ac); } if (grass.instanceColor) grass.instanceColor.needsUpdate = true; grass.visible = sf.snow < 0.55; }
+
+// птицы
+const birdG = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.13, -0.32, 0.03, -0.04, 0, 0, -0.1, 0, 0, 0.13, 0, 0, -0.1, 0.32, 0.03, -0.04], 3)); return g; })();
+const birds = imesh(birdG, new THREE.MeshBasicMaterial({ color: 0x15130f, side: THREE.DoubleSide }), 30, true);
+// листья, снег, пух
+const AIRN = 320, air = imesh(quad, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), AIRN);
+const AIRC = [[0xf3e9c0, 0xf6d7dc, 0xffffff], [0x7f9a4a, 0xf4f1e4, 0x93a85a], [0xc9772a, 0xd9a42e, 0x8a4a22, 0xb23a22], [0xffffff, 0xeaf2fa]].map(l => l.map(C));
+// дым
+const SMN = 160, smokeMat = new THREE.MeshBasicMaterial({ map: softTex([[0, 'rgba(255,255,255,.85)'], [0.5, 'rgba(255,255,255,.35)'], [1, 'rgba(255,255,255,0)']]), transparent: true, depthWrite: false, opacity: 0.5 }), smoke = imesh(quad, smokeMat, SMN);
+// светлячки и блики на воде
+const addMat = (tex, col) => new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+const flyTex = softTex([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,255,255,.5)'], [1, 'rgba(255,255,255,0)']]);
+const FLN = 70, flies = imesh(quad, addMat(flyTex, 0xd8f07a), FLN), GLN = 110, glintMat = addMat(flyTex, 0xdfeeff), glints = imesh(quad, glintMat, GLN);
+// куры
+const HENN = 70, hens = imesh((() => { const g = new THREE.SphereGeometry(0.1, 6, 4); g.scale(0.85, 0.9, 1.3); g.translate(0, 0.1, 0); return g; })(), new THREE.MeshLambertMaterial({ flatShading: true }), HENN, true);
+const HENC = [0xe9e2d0, 0x8a4f2a, 0x2a2420, 0xc9a56a].map(C);
+// тени облаков
+const cloudTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); for (let i = 0; i < 9; i++) { const x = hash(i, 1, 95) * n, y = hash(i, 2, 95) * n, r = n * (0.14 + hash(i, 3, 95) * 0.16); for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, 'rgba(0,0,0,.9)'); gr.addColorStop(0.55, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2); } } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.5, 2.5); return t; })();
+const cloud = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshBasicMaterial({ map: cloudTex, color: 0x000000, transparent: true, depthTest: false, depthWrite: false, opacity: 0.3, fog: false })); cloud.rotation.x = -Math.PI / 2; cloud.position.set(W / 2, 0.4, H / 2); cloud.renderOrder = 3; amb.add(cloud);
+
+let smokers = [], henHomes = [], waterTiles = [], keepC = [40, 28];
+function buildAmbient() {
+  const SH = { smithy: 2.5, bakery: 2.5, tavern: 3.3, townhouse: 3.1, cottage: 2.1, hut: 2.0 }, pr = { smithy: 0, bakery: 0, tavern: 0, townhouse: 1, cottage: 2, hut: 2 };
+  smokers = S.blds.filter(b => SH[b.type]).sort((a, b) => pr[a.type] - pr[b.type] || hash(a.id, 1, 97) - hash(b.id, 1, 97)).slice(0, SMN / 4).map(b => ({ x: b.x + b.w / 2 + 0.45, z: b.y + b.h / 2 - 0.2, y: hOf(S.th[b.y * W + b.x]) + SH[b.type], work: pr[b.type] === 0 }));
+  henHomes = S.blds.filter(b => b.type === 'cottage' && b.hh >= 0).slice(0, HENN / 2).map(b => [b.dx + 0.5, b.dy + 0.5]);
+  waterTiles = []; for (let i = 0; i < W * H; i++) if (S.tt[i] === T.WATER) waterTiles.push(i);
+  const k = S.blds[S.keep]; if (k) keepC = [k.x + k.w / 2, k.y + k.h / 2];
+  for (let i = 0; i < HENN; i++) hens.setColorAt(i, HENC[i % 4]); if (hens.instanceColor) hens.instanceColor.needsUpdate = true;
+}
+function ambFrame(dt, time) {
+  const hr = (S.t % DAY) / 60, sf = seasonF(), day = 1 - nightF, R = clamp(30 / cam.zoom, 12, 46), lf = 0.22 + 0.78 * day;
+  WIND.t.value = time; const gust = clamp(0.75 + 0.55 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1), 0.25, 1.4); WIND.g.value = gust;
+  cloud.material.opacity = 0.32 * day; cloudTex.offset.x -= dt * 0.006 * gust; cloudTex.offset.y -= dt * 0.0022 * gust;
+  // птицы: четыре стаи клином и вороны над замком
+  ad.rotation.set(0, 0, 0);
+  for (let i = 0; i < 30; i++) {
+    let x, z, y, ry;
+    if (i < 24) { const f = (i / 6) | 0, j = i % 6, th = 0.6 + f * 1.9, dx = Math.cos(th), dz = Math.sin(th), u = ((time * (2.6 + f * 0.5) + f * 53) % 190) - 95, off = (f - 1.5) * 18, lat = ((j + 1) >> 1) * (j & 1 ? 1 : -1) * 0.6, back = ((j + 1) >> 1) * 0.5; x = W / 2 + dx * (u - back) - dz * (off + lat); z = H / 2 + dz * (u - back) + dx * (off + lat); y = 7 + f * 0.8 + Math.sin(time * 2 + i) * 0.15; ry = Math.atan2(dx, dz); }
+    else { const a = time * 0.45 + i * 1.05, r = 4.5 + (i % 3) * 1.2; x = keepC[0] + Math.cos(a) * r; z = keepC[1] + Math.sin(a) * r; y = 8.5 + Math.sin(time * 0.7 + i) * 0.8; ry = Math.atan2(-Math.sin(a), Math.cos(a)); }
+    if (day < 0.3) { birds.setMatrixAt(i, Z0); continue; }
+    ad.position.set(x, y, z); ad.rotation.y = ry; ad.scale.set(0.5 + 0.5 * Math.abs(Math.sin(time * 9 + i * 1.3)), 1, 1); ad.updateMatrix(); birds.setMatrixAt(i, ad.matrix);
+  }
+  birds.instanceMatrix.needsUpdate = true;
+  // воздух по сезону: пух весной, листья летом и осенью, снег зимой
+  const season = sf.d < 7 ? 0 : sf.d < 14 ? 1 : sf.d < 21 ? 2 : 3, nAir = [70, 60, 240, AIRN][season], cols = AIRC[season], top = 7, sz = [0.045, 0.085, 0.12, 0.06][season];
+  for (let i = 0; i < AIRN; i++) {
+    if (i >= nAir) { air.setMatrixAt(i, Z0); continue; }
+    const h1 = hash(i, 1, 81), h2 = hash(i, 2, 81), h3 = hash(i, 3, 81), fall = season === 3 ? 0.9 + h3 * 0.6 : season === 2 ? 0.7 + h3 * 0.7 : 0.12 + h3 * 0.2, drift = time * (0.9 + h2) * gust * (season === 3 ? 0.6 : 1);
+    ad.position.set(wrap(h1 * 997 + drift * WX + Math.sin(time * 1.3 + i) * 0.5, cam.x - R, 2 * R), 0.2 + top - ((time * fall + h2 * top) % top), wrap(h3 * 991 + drift * WZ + Math.cos(time * 1.1 + i * 2) * 0.5, cam.z - R, 2 * R));
+    if (season === 3 || season === 0) ad.quaternion.copy(camera.quaternion); else ad.rotation.set(time * 2.1 + i, time * 1.3 + i * 2, i);
+    ad.scale.setScalar(sz * (0.7 + h1 * 0.7)); ad.updateMatrix(); air.setMatrixAt(i, ad.matrix); ac.copy(cols[i % cols.length]).multiplyScalar(lf); air.setColorAt(i, ac);
+  }
+  air.instanceMatrix.needsUpdate = true; if (air.instanceColor) air.instanceColor.needsUpdate = true;
+  // дым из труб
+  const homeFire = season === 3 || (hr > 4.8 && hr < 8.2) || (hr > 16.8 && hr < 22.6), workFire = hr > 6 && hr < 20; smokeMat.color.setScalar(0.16 + 0.5 * day);
+  for (let s = 0; s < SMN / 4; s++) { const m = smokers[s], on = m && (m.work ? workFire || homeFire : homeFire); for (let j = 0; j < 4; j++) { const i = s * 4 + j; if (!on) { smoke.setMatrixAt(i, Z0); continue; } const ph = fract(time * 0.16 + j / 4 + s * 0.37); ad.position.set(m.x + ph * ph * WX * 2.2 * gust + Math.sin(time + i) * 0.08, m.y + ph * 2.8, m.z + ph * ph * WZ * 2.2 * gust); ad.quaternion.copy(camera.quaternion); ad.scale.setScalar((0.3 + ph * 1.0) * Math.sqrt(Math.sin(Math.PI * ph))); ad.updateMatrix(); smoke.setMatrixAt(i, ad.matrix); } }
+  smoke.instanceMatrix.needsUpdate = true;
+  // светлячки тёплыми ночами
+  const flyOn = nightF > 0.5 && season < 2;
+  for (let i = 0; i < FLN; i++) { if (!flyOn) { flies.setMatrixAt(i, Z0); continue; } const h1 = hash(i, 1, 85), h2 = hash(i, 2, 85), x = wrap(h1 * 983 + Math.sin(time * 0.4 + i) * 1.5, cam.x - R, 2 * R), z = wrap(h2 * 977 + Math.cos(time * 0.33 + i * 2) * 1.5, cam.z - R, 2 * R); ad.position.set(x, groundY(x, z) + 0.5 + Math.sin(time * 0.9 + i) * 0.35, z); ad.quaternion.copy(camera.quaternion); ad.scale.setScalar(Math.max(0, Math.sin(time * 1.6 + i * 2.3)) * 0.2); ad.updateMatrix(); flies.setMatrixAt(i, ad.matrix); }
+  flies.instanceMatrix.needsUpdate = true;
+  // блики на воде
+  glintMat.opacity = 0.25 + 0.6 * day; const wn = waterTiles.length, frozen = sf.snow > 0.5;
+  for (let i = 0; i < GLN; i++) { if (!wn || frozen) { glints.setMatrixAt(i, Z0); continue; } const t = time * (0.35 + hash(i, 1, 87) * 0.3) + i * 0.61, cyc = Math.floor(t), ph = t - cyc, ti = waterTiles[(i * 7919 + cyc * 104729) % wn]; ad.position.set((ti % W) + hash(i, cyc, 88), hOf(S.th[ti]) + 0.03, ((ti / W) | 0) + hash(i, cyc, 89)); ad.rotation.set(-Math.PI / 2, 0, 0); const s = Math.sin(Math.PI * ph); ad.scale.set(s * s * 0.5, s * s * 0.16, 1); ad.updateMatrix(); glints.setMatrixAt(i, ad.matrix); }
+  glints.instanceMatrix.needsUpdate = true;
+  // куры у дворов
+  const hensOut = hr > 5.6 && hr < 19.4 && season < 3;
+  for (let i = 0; i < HENN; i++) { const hm = henHomes[i >> 1]; if (!hm || !hensOut) { hens.setMatrixAt(i, Z0); continue; } const t = time / 4 + i * 0.37, c = Math.floor(t), ph = t - c, k = Math.min(1, ph / 0.35), e = k * k * (3 - 2 * k), ax = hm[0] + (hash(i, c - 1, 91) - 0.5) * 2.8, az = hm[1] + (hash(i, c - 1, 92) - 0.2) * 2.2, bx = hm[0] + (hash(i, c, 91) - 0.5) * 2.8, bz = hm[1] + (hash(i, c, 92) - 0.2) * 2.2, x = ax + (bx - ax) * e, z = az + (bz - az) * e; ad.position.set(x, groundY(x, z) + (k < 1 ? Math.abs(Math.sin(time * 9 + i)) * 0.05 : Math.max(0, Math.sin(time * 6 + i * 3)) * 0.015), z); ad.rotation.set(k < 1 ? 0 : Math.max(0, Math.sin(time * 6 + i * 3)) * 0.5, Math.atan2(bx - ax, bz - az), 0); ad.scale.setScalar(0.8 + (i % 3) * 0.15); ad.updateMatrix(); hens.setMatrixAt(i, ad.matrix); }
+  hens.instanceMatrix.needsUpdate = true; ad.rotation.set(0, 0, 0); ad.scale.setScalar(1);
 }
 
 // ---------- жители ----------
