@@ -73,7 +73,7 @@ $('#card').addEventListener('click', e => {
   if (t.closest('[data-play]')) { const prev = S.agents[S.player]; if (prev) Sim.control(S, prev, false); Sim.control(S, a, true); S.player = a.id; cam.follow = a.id; drawPlay(); cardKey = ''; drawCard(); toast('Вы — ' + Sim.full(a) + '. Клик по земле — идти туда. Внизу — что можно делать.', 6); }
   if (t.closest('[data-release]')) { Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); toast(cap(Sim.full(a)) + ' снова живёт своим умом.'); }
 });
-const PLAY = [['work', 'Работать'], ['eat', 'Поесть'], ['sleep', 'Спать'], ['home', 'Домой'], ['market', 'На торг'], ['tavern', 'В таверну'], ['pray', 'В церковь'], ['talk', 'Заговорить']];
+const PLAY = [['work', 'Работать'], ['eat', 'Поесть'], ['sleep', 'Спать'], ['home', 'Домой'], ['market', 'На торг'], ['tavern', 'В таверну'], ['pray', 'В церковь'], ['talk', 'Заговорить'], ['hit', 'Ударить']];
 function drawPlay() { const el = $('#play'), a = S.agents[S.player]; if (!a || !a.alive) { el.classList.remove('on'); $('#hint').style.display = ''; return; } $('#hint').style.display = 'none'; el.classList.add('on'); if (!el.firstChild) { const b = document.createElement('b'); el.appendChild(b); for (const [k, l] of PLAY) { const bt = document.createElement('button'); bt.className = 'act ghost'; bt.dataset.cmd = k; bt.textContent = l; el.appendChild(bt); } const r = document.createElement('button'); r.className = 'act red'; r.dataset.cmd = 'release'; r.textContent = ONLINE ? 'Жить самому' : 'Отпустить'; r.title = ONLINE ? 'Герой живёт своим умом, пока вы не дадите новую команду' : ''; el.appendChild(r); if (ONLINE) el.appendChild(chatBox()); } const hh = S.hhs[a.hh]; el.firstChild.textContent = 'Вы — ' + Sim.full(a) + (ONLINE && netAuto ? ' (живёт сам)' : '') + ' · ' + Sim.actLabel(S, a) + (ONLINE && a.sat !== undefined ? ' · сытость ' + Math.round(a.sat) + ' · бодрость ' + Math.round(a.rest) : '') + ' · монет ' + Math.round(hh.coins) + ' · припасов ' + Math.round(hh.food); }
 $('#play').addEventListener('click', e => { const b = e.target.closest('button[data-cmd]'), a = S.agents[S.player]; if (!b || !a) return; if (b.dataset.cmd === 'release') { if (ONLINE) { netSend({ t: 'auto' }); return; } Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); return; } const m = doCmd(b.dataset.cmd); if (m) toast(m); drawPlay(); });
 function doCmd(cmd, x, y) { if (ONLINE) { netSend({ t: 'cmd', c: cmd, x, y }); return ''; } return Sim.command(S, S.agents[S.player], cmd, x, y); }
@@ -109,6 +109,7 @@ function handleFx() {
     else if (f.k === 'build') { const b = S.blds[f.id]; makeBuilding(b); buildTerrain(); buildTrees(); buildMini(); }
     else if (f.k === 'terrain') { buildTerrain(); buildTrees(); buildMini(); }
     else if (f.k === 'grave') updateGraves();
+    else if (f.k === 'hit') goreHit(f); else if (f.k === 'kill') goreKill(f);
     else if (f.k === 'ctlDead') { if (ONLINE) continue; S.player = -1; toast('Ваш герой умер. Мир живёт дальше — выберите другого жителя или создайте нового.', 9); drawPlay(); }
   }
   S.fx.length = 0;

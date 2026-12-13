@@ -45,6 +45,10 @@ function command(S, a, cmd, x, y) {
     case 'tavern': { if (hh.coins < 1) return 'В кошеле пусто.'; hh.coins -= 1; const th = S.hhs[S.blds[S.tavern].hh]; if (th) th.coins += 1; goB(S, a, S.blds[S.tavern], 'tavern', 80, { wlab: 'идёт в таверну' }); return ''; }
     case 'pray': goB(S, a, S.blds[S.churchB], 'pray', 40, { wlab: 'идёт в церковь' }); return '';
     case 'market': { const p = pick(S, S.spots.square); go(S, a, p[0], p[1], 'buy', 40, { wlab: 'идёт на торг' }); return ''; }
+    case 'hit': {
+      if (a.inside) return 'В доме драться тесно. Выйдите на улицу.'; let best = null, bd = 1.9; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
+      if (!best) return 'Бить некого. Подойдите к кому-нибудь вплотную.'; return strike(S, a, best, true);
+    }
     case 'talk': {
       let best = null, bd = 3.2; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
       if (!best) return 'Рядом никого нет. Подойдите к кому-нибудь ближе.'; const r = talk(S, a, best, true); S.fx.push({ k: 'say', id: best.id, text: r.quarrel ? 'Сам такой!' : pick(S, TALK) });
@@ -52,6 +56,35 @@ function command(S, a, cmd, x, y) {
     }
   }
   return '';
+}
+// ---------- насилие и расплата ----------
+function strike(S, a, v, first) {
+  if (!a.alive || !v.alive) return '';
+  const strong = a.role === 'knight' || a.role === 'guard' ? 1.6 : a.role === 'smith' || a.role === 'woodcutter' ? 1.25 : 1, dmg = (14 + rng(S) * 22) * strong * (a.age < 15 ? 0.4 : 1);
+  const dx = v.x - a.x, dy = v.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d; v.hp -= dmg; a.rel[v.id] = (a.rel[v.id] || 0) - 6; v.rel[a.id] = (v.rel[a.id] || 0) - 14;
+  let seen = 0; for (const o of S.agents) { if (o === a || o === v || !o.alive || o.inside || o.away || o.age < 5) continue; if (Math.hypot(o.x - v.x, o.y - v.y) < 7) { o.rel[a.id] = (o.rel[a.id] || 0) - 5; seen++; } }
+  if (first && seen) { a.wanted = Math.max(a.wanted || 0, S.t + 2 * DAY); a.crime = Math.max(a.crime || 0, 1); }
+  if (v.hp <= 0) {
+    S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg });
+    if (first) { a.crime = 2; a.wanted = S.t + 28 * DAY; mem(S, a, 'На моих руках кровь: ' + full(v) + '.'); }
+    log(S, cap(full(v)) + ' ' + G(v, 'убит', 'убита') + ' в драке. Удар ' + G(a, 'нанёс', 'нанесла') + ' ' + full(a) + (seen ? ' — на глазах у людей.' : '. Свидетелей не было.'), [v.id, a.id], 'death');
+    die(S, v, 'от руки ' + fullGen(a)); return first ? 'Вы убили человека. ' + (seen ? 'Это видели: стража будет искать вас месяц, за убийство вешают.' : 'Никто не видел. Пока.') : '';
+  }
+  S.fx.push({ k: 'hit', id: v.id, by: a.id, nx, ny }); mem(S, v, 'Меня ' + G(a, 'ударил', 'ударила') + ' ' + full(a) + '.');
+  if (!first) return '';
+  log(S, 'Драка: ' + full(a) + ' и ' + full(v) + ' сцепились' + (seen ? ' на глазах у людей.' : '.'), [a.id, v.id], 'talk'); let back = '';
+  if (!v.ctl) { if (v.age >= 15 && v.hp > 25 && rng(S) < (v.sex === 'm' ? 0.6 : 0.3)) { strike(S, v, a, false); back = a.alive ? ' Вам ответили ударом.' : ''; } else { const hb = homeB(S, v); if (hb) goB(S, v, hb, 'rest', 90, { wlab: 'бежит домой' }); back = ' Противник бежит.'; } }
+  return 'Удар! У противника сил: ' + Math.max(0, Math.round(v.hp)) + '.' + back + (seen ? ' Вас видели — берегитесь стражи.' : '');
+}
+function justice(S) {
+  for (const a of S.agents) {
+    if (!a.alive || !a.wanted || a.away) continue; if (S.t > a.wanted) { a.wanted = 0; a.crime = 0; continue; } if (a.inside) continue;
+    let g = null, gd = 22; for (const o of S.agents) { if (!o.alive || o.away || o.inside || o.ctl || o === a || (o.role !== 'guard' && o.role !== 'knight')) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < gd) { gd = d; g = o; } }
+    if (!g) continue; if (gd > 2.6) { go(S, g, Math.floor(a.x), Math.floor(a.y), 'idle', 5, { wlab: 'гонится за преступником' }); continue; }
+    const hh = S.hhs[a.hh];
+    if (a.crime >= 2) { log(S, 'Суд был скорым: ' + full(a) + ' ' + G(a, 'повешен', 'повешена') + ' за убийство.', [a.id], 'death'); S.fx.push({ k: 'kill', id: a.id, by: g.id, nx: 0, ny: 0, pow: 8 }); die(S, a, 'на виселице'); }
+    else { const fine = Math.min(Math.floor(hh.coins), 8); hh.coins -= fine; S.treasury += fine; a.hp = Math.max(5, a.hp - 12); a.wanted = 0; a.crime = 0; S.fx.push({ k: 'hit', id: a.id, by: g.id, nx: 0, ny: 0 }); log(S, 'Стража разняла драку. ' + cap(full(a)) + ' ' + G(a, 'получил', 'получила') + ' палок и ' + G(a, 'заплатил', 'заплатила') + ' штраф: ' + fine + ' ' + plural(fine, 'монета', 'монеты', 'монет') + '.', [a.id], 'talk'); }
+  }
 }
 function spawnPlayer(S, o) {
   const kind = { farmer: 'farm', woodcutter: 'wood', fisher: 'fish', shepherd: 'herd', minstrel: 'town', merchant: 'town' }[o.role] || 'farm';

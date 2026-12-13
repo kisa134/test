@@ -370,6 +370,7 @@ function talk(S, a, b, loud) {
   return { line, quarrel, d };
 }
 function social(S) {
+  justice(S);
   const groups = new Map();
   for (const a of S.agents) { if (!a.alive || a.away || !SOC[a.act] || a.age < 3) continue; const key = a.inside ? 'b' + a.bld : ((a.x / 3) | 0) + ',' + ((a.y / 3) | 0); let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(a); }
   for (const g of groups.values()) { if (g.length < 2) continue; const n = Math.min(4, g.length >> 1); for (let k = 0; k < n; k++) { if (rng(S) > 0.5) continue; const a = pick(S, g), b = pick(S, g); if (a !== b && ((a.age < 13) === (b.age < 13))) talk(S, a, b); } }

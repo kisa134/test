@@ -861,6 +861,7 @@ function talk(S, a, b, loud) {
   return { line, quarrel, d };
 }
 function social(S) {
+  justice(S);
   const groups = new Map();
   for (const a of S.agents) { if (!a.alive || a.away || !SOC[a.act] || a.age < 3) continue; const key = a.inside ? 'b' + a.bld : ((a.x / 3) | 0) + ',' + ((a.y / 3) | 0); let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(a); }
   for (const g of groups.values()) { if (g.length < 2) continue; const n = Math.min(4, g.length >> 1); for (let k = 0; k < n; k++) { if (rng(S) > 0.5) continue; const a = pick(S, g), b = pick(S, g); if (a !== b && ((a.age < 13) === (b.age < 13))) talk(S, a, b); } }
@@ -1092,6 +1093,10 @@ function command(S, a, cmd, x, y) {
     case 'tavern': { if (hh.coins < 1) return 'В кошеле пусто.'; hh.coins -= 1; const th = S.hhs[S.blds[S.tavern].hh]; if (th) th.coins += 1; goB(S, a, S.blds[S.tavern], 'tavern', 80, { wlab: 'идёт в таверну' }); return ''; }
     case 'pray': goB(S, a, S.blds[S.churchB], 'pray', 40, { wlab: 'идёт в церковь' }); return '';
     case 'market': { const p = pick(S, S.spots.square); go(S, a, p[0], p[1], 'buy', 40, { wlab: 'идёт на торг' }); return ''; }
+    case 'hit': {
+      if (a.inside) return 'В доме драться тесно. Выйдите на улицу.'; let best = null, bd = 1.9; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
+      if (!best) return 'Бить некого. Подойдите к кому-нибудь вплотную.'; return strike(S, a, best, true);
+    }
     case 'talk': {
       let best = null, bd = 3.2; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
       if (!best) return 'Рядом никого нет. Подойдите к кому-нибудь ближе.'; const r = talk(S, a, best, true); S.fx.push({ k: 'say', id: best.id, text: r.quarrel ? 'Сам такой!' : pick(S, TALK) });
@@ -1099,6 +1104,35 @@ function command(S, a, cmd, x, y) {
     }
   }
   return '';
+}
+// ---------- насилие и расплата ----------
+function strike(S, a, v, first) {
+  if (!a.alive || !v.alive) return '';
+  const strong = a.role === 'knight' || a.role === 'guard' ? 1.6 : a.role === 'smith' || a.role === 'woodcutter' ? 1.25 : 1, dmg = (14 + rng(S) * 22) * strong * (a.age < 15 ? 0.4 : 1);
+  const dx = v.x - a.x, dy = v.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d; v.hp -= dmg; a.rel[v.id] = (a.rel[v.id] || 0) - 6; v.rel[a.id] = (v.rel[a.id] || 0) - 14;
+  let seen = 0; for (const o of S.agents) { if (o === a || o === v || !o.alive || o.inside || o.away || o.age < 5) continue; if (Math.hypot(o.x - v.x, o.y - v.y) < 7) { o.rel[a.id] = (o.rel[a.id] || 0) - 5; seen++; } }
+  if (first && seen) { a.wanted = Math.max(a.wanted || 0, S.t + 2 * DAY); a.crime = Math.max(a.crime || 0, 1); }
+  if (v.hp <= 0) {
+    S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg });
+    if (first) { a.crime = 2; a.wanted = S.t + 28 * DAY; mem(S, a, 'На моих руках кровь: ' + full(v) + '.'); }
+    log(S, cap(full(v)) + ' ' + G(v, 'убит', 'убита') + ' в драке. Удар ' + G(a, 'нанёс', 'нанесла') + ' ' + full(a) + (seen ? ' — на глазах у людей.' : '. Свидетелей не было.'), [v.id, a.id], 'death');
+    die(S, v, 'от руки ' + fullGen(a)); return first ? 'Вы убили человека. ' + (seen ? 'Это видели: стража будет искать вас месяц, за убийство вешают.' : 'Никто не видел. Пока.') : '';
+  }
+  S.fx.push({ k: 'hit', id: v.id, by: a.id, nx, ny }); mem(S, v, 'Меня ' + G(a, 'ударил', 'ударила') + ' ' + full(a) + '.');
+  if (!first) return '';
+  log(S, 'Драка: ' + full(a) + ' и ' + full(v) + ' сцепились' + (seen ? ' на глазах у людей.' : '.'), [a.id, v.id], 'talk'); let back = '';
+  if (!v.ctl) { if (v.age >= 15 && v.hp > 25 && rng(S) < (v.sex === 'm' ? 0.6 : 0.3)) { strike(S, v, a, false); back = a.alive ? ' Вам ответили ударом.' : ''; } else { const hb = homeB(S, v); if (hb) goB(S, v, hb, 'rest', 90, { wlab: 'бежит домой' }); back = ' Противник бежит.'; } }
+  return 'Удар! У противника сил: ' + Math.max(0, Math.round(v.hp)) + '.' + back + (seen ? ' Вас видели — берегитесь стражи.' : '');
+}
+function justice(S) {
+  for (const a of S.agents) {
+    if (!a.alive || !a.wanted || a.away) continue; if (S.t > a.wanted) { a.wanted = 0; a.crime = 0; continue; } if (a.inside) continue;
+    let g = null, gd = 22; for (const o of S.agents) { if (!o.alive || o.away || o.inside || o.ctl || o === a || (o.role !== 'guard' && o.role !== 'knight')) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < gd) { gd = d; g = o; } }
+    if (!g) continue; if (gd > 2.6) { go(S, g, Math.floor(a.x), Math.floor(a.y), 'idle', 5, { wlab: 'гонится за преступником' }); continue; }
+    const hh = S.hhs[a.hh];
+    if (a.crime >= 2) { log(S, 'Суд был скорым: ' + full(a) + ' ' + G(a, 'повешен', 'повешена') + ' за убийство.', [a.id], 'death'); S.fx.push({ k: 'kill', id: a.id, by: g.id, nx: 0, ny: 0, pow: 8 }); die(S, a, 'на виселице'); }
+    else { const fine = Math.min(Math.floor(hh.coins), 8); hh.coins -= fine; S.treasury += fine; a.hp = Math.max(5, a.hp - 12); a.wanted = 0; a.crime = 0; S.fx.push({ k: 'hit', id: a.id, by: g.id, nx: 0, ny: 0 }); log(S, 'Стража разняла драку. ' + cap(full(a)) + ' ' + G(a, 'получил', 'получила') + ' палок и ' + G(a, 'заплатил', 'заплатила') + ' штраф: ' + fine + ' ' + plural(fine, 'монета', 'монеты', 'монет') + '.', [a.id], 'talk'); }
+  }
 }
 function spawnPlayer(S, o) {
   const kind = { farmer: 'farm', woodcutter: 'wood', fisher: 'fish', shepherd: 'herd', minstrel: 'town', merchant: 'town' }[o.role] || 'farm';
@@ -1410,7 +1444,7 @@ function buildTorches() {
   buildAmbient();
 }
 function gothFrame(dt, time) {
-  ambFrame(dt, time); interiorFrame(dt, time);
+  ambFrame(dt, time); interiorFrame(dt, time); goreFrame(dt, time); tracksFrame(dt);
   const d = 320; scene.fog.color.copy(scene.background); scene.fog.near = d - 12 / cam.zoom; scene.fog.far = d + 66 / cam.zoom;
   const me = S.agents[S.player]; let hx = cam.x, hz = cam.z, mine = false;
   if (me && me.alive && !me.away && !me.inside && RX[me.id] !== undefined) { hx = RX[me.id]; hz = RZ[me.id]; mine = true; }
@@ -1606,6 +1640,57 @@ function interiorFrame(dt, time) {
   if (st.cat) st.cat.scale.y = 1 + Math.sin(time * 1.6) * 0.06;
 }
 
+// ---------- удары, кровь, падающие тела ----------
+const BLN = 260, bloodP = [], blood = imesh(quad, new THREE.MeshBasicMaterial({ color: 0x8c0d0a, side: THREE.DoubleSide }), BLN), rags = [], decals = [], decalG = new THREE.CircleGeometry(1, 12); let shake = 0;
+const decalM = () => new THREE.MeshBasicMaterial({ color: 0x4d0705, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+function addDecal(x, z, r) { if (decals.length > 46) { const o = decals.shift(); amb.remove(o.m); o.m.material.dispose(); } const m = new THREE.Mesh(decalG, decalM()); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6.28; m.position.set(x, groundY(x, z) + 0.025 + decals.length * 0.0004, z); m.scale.set(0.01, 0.01, 1); amb.add(m); decals.push({ m, r, t: 0 }); }
+function spurt(x, y, z, n, nx, nz, pow) { for (let i = 0; i < n && bloodP.length < BLN; i++) { const a = Math.random() * 6.28, s = 0.6 + Math.random() * 2.2; bloodP.push({ x, y, z, vx: Math.cos(a) * s + nx * pow, vy: 1.5 + Math.random() * 3.2, vz: Math.sin(a) * s + nz * pow, s: 0.03 + Math.random() * 0.05 }); } }
+const agentPos = a => RX[a.id] !== undefined ? [RX[a.id], RZ[a.id]] : [a.x, a.y];
+function goreHit(f) { const a = S.agents[f.id]; if (!a) return; const [x, z] = agentPos(a); spurt(x, groundY(x, z) + 0.6, z, 14, f.nx * 1.2, f.ny * 1.2, 1); addSay(f.id, ['Ай!', 'Ох!', 'За что?!', 'Помогите!'][(Math.random() * 4) | 0]); shake = Math.max(shake, 0.12); }
+function goreKill(f) {
+  const a = S.agents[f.id]; if (!a) return; const [x, z] = agentPos(a), y = groundY(x, z), pow = Math.min(3.2, 0.9 + (f.pow || 10) / 14), sc = (a.age < 15 ? 0.5 + a.age * 0.03 : a.sex === 'f' ? 0.94 : 1) * 1.22;
+  let nx = f.nx, nz = f.ny; if (!nx && !nz) { const an = Math.random() * 6.28; nx = Math.cos(an) * 0.3; nz = Math.sin(an) * 0.3; }
+  const mk = (geo, col) => { const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col, flatShading: true })); m.castShadow = true; m.rotation.order = 'YXZ'; m.scale.setScalar(sc); return m; };
+  const body = mk(bodyG, a._c || 0x7d6a58), head = mk(headG, SKIN[a.id % 3]), off = Math.random() < 0.4 || (f.pow || 0) > 30;
+  body.position.set(x, y, z); body.rotation.y = Math.atan2(nx, nz); amb.add(body);
+  const r = { body, head, off, t: 0, x, y, z, vx: nx * pow * 2.2, vy: 2.4 + pow * 0.5, vz: nz * pow * 2.2, tilt: 0, vt: 2.5 + pow, hx: x, hy: y + 0.62 * sc, hz: z, hvx: nx * pow * 2.8 + (Math.random() - 0.5) * 2, hvy: 3.4 + Math.random() * 2, hvz: nz * pow * 2.8 + (Math.random() - 0.5) * 2, hs: 0, dec: 0 };
+  if (off) { head.geometry = headG.clone(); head.geometry.translate(0, -0.62, 0); head.position.set(r.hx, r.hy, r.hz); amb.add(head); } else { head.scale.setScalar(1); body.add(head); }
+  rags.push(r); if (rags.length > 14) dropRag(rags.shift());
+  spurt(x, y + 0.7, z, off ? 70 : 40, nx * 1.6, nz * 1.6, 1.4); addDecal(x, z, 0.5 + Math.random() * 0.3); shake = Math.max(shake, 0.4);
+}
+function dropRag(r) { amb.remove(r.body); r.body.material.dispose(); if (r.off) { amb.remove(r.head); r.head.geometry.dispose(); } r.head.material.dispose(); }
+function goreFrame(dt, time) {
+  const G9 = 9.5; dt = Math.min(dt, 0.05);
+  for (let i = bloodP.length - 1; i >= 0; i--) { const p = bloodP[i]; p.vy -= G9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y <= groundY(p.x, p.z) + 0.02) { if (Math.random() < 0.3) addDecal(p.x, p.z, 0.05 + Math.random() * 0.1); bloodP.splice(i, 1); } }
+  for (let i = 0; i < BLN; i++) { const p = bloodP[i]; if (!p) { blood.setMatrixAt(i, Z0); continue; } ad.position.set(p.x, p.y, p.z); ad.quaternion.copy(camera.quaternion); ad.scale.setScalar(p.s); ad.updateMatrix(); blood.setMatrixAt(i, ad.matrix); } blood.instanceMatrix.needsUpdate = true; ad.rotation.set(0, 0, 0); ad.scale.setScalar(1);
+  for (const d of decals) { d.t += dt; const k = Math.min(1, d.t / 1.6), s = d.r * (0.25 + 0.75 * k * (2 - k)); d.m.scale.set(s, s * 0.8, 1); d.m.material.opacity = d.t > 150 ? Math.max(0, 0.78 * (1 - (d.t - 150) / 30)) : 0.78; }
+  for (let i = rags.length - 1; i >= 0; i--) {
+    const r = rags[i]; r.t += dt; const gy = groundY(r.x, r.z);
+    r.vy -= G9 * dt; r.x += r.vx * dt; r.z += r.vz * dt; r.y += r.vy * dt; if (r.y <= gy) { r.y = gy; if (r.vy < -1.2) { r.vy = -r.vy * 0.28; spurt(r.x, gy + 0.1, r.z, 5, 0, 0, 0.3); } else r.vy = 0; r.vx *= 1 - Math.min(1, dt * 6); r.vz *= 1 - Math.min(1, dt * 6); }
+    if (r.tilt < 1.5) { r.vt += dt * 7; r.tilt = Math.min(1.5, r.tilt + r.vt * dt); if (r.tilt >= 1.5) { spurt(r.x, gy + 0.15, r.z, 8, 0, 0, 0.4); if (!r.dec++) addDecal(r.x + Math.sin(r.body.rotation.y) * 0.4, r.z + Math.cos(r.body.rotation.y) * 0.4, 0.45); } }
+    r.body.position.set(r.x, r.y + Math.sin(r.tilt) * 0.11, r.z); r.body.rotation.x = r.tilt;
+    if (r.off) { const hg = groundY(r.hx, r.hz) + 0.16; r.hvy -= G9 * dt; r.hx += r.hvx * dt; r.hy += r.hvy * dt; r.hz += r.hvz * dt; if (r.hy <= hg) { r.hy = hg; if (r.hvy < -0.8) { r.hvy = -r.hvy * 0.42; addDecal(r.hx, r.hz, 0.1 + Math.random() * 0.08); } else r.hvy = 0; r.hvx *= 1 - Math.min(1, dt * 2.2); r.hvz *= 1 - Math.min(1, dt * 2.2); } const sp = Math.hypot(r.hvx, r.hvz); r.hs += sp * dt * 5; r.head.position.set(r.hx, r.hy, r.hz); r.head.rotation.set(r.hs, Math.atan2(r.hvx, r.hvz), 0); if (sp > 0.6 && Math.random() < dt * 14) spurt(r.hx, r.hy, r.hz, 1, 0, 0, 0.2); }
+    if (r.t > 60) { const k = (r.t - 60) / 6; r.body.position.y -= k * 0.5; if (k >= 1) { dropRag(r); rags.splice(i, 1); } }
+  }
+  if (shake > 0) { shake = Math.max(0, shake - dt * 1.4); camera.position.x += (Math.random() - 0.5) * shake * 0.9; camera.position.y += (Math.random() - 0.5) * shake * 0.9; camera.updateMatrixWorld(); }
+}
+
+// ---------- следы на мягкой земле: снег, грязь, трава ----------
+const TRN = 1200, trackM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), tracks = imesh(new THREE.CircleGeometry(1, 8), trackM, TRN), trackAge = new Float32Array(TRN).fill(1e9), trackS = new Float32Array(TRN); let trackI = 0;
+const TRC = { snow: C(0x5d6f86), mud: C(0x241a12), grass: C(0x1c2a14) };
+function tracksFrame(dt) {
+  const sf = seasonF(), snow = sf.snow > 0.4, wet = sf.d < 4 || (sf.d > 17 && sf.d < 21), R = clamp(34 / cam.zoom, 14, 50), life = snow ? 70 : 34;
+  for (const a of S.agents) {
+    if (!a.alive || a.inside || a.away || a.act !== 'walk' || RX[a.id] === undefined) continue; const x = RX[a.id], z = RZ[a.id]; if (Math.abs(x - cam.x) > R || Math.abs(z - cam.z) > R) continue;
+    if (a._tx !== undefined && Math.hypot(x - a._tx, z - a._tz) < 0.34) continue; a._tx = x; a._tz = z; a._tf = !a._tf;
+    const t = S.tt[clamp(Math.floor(z), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1)], soft = t === T.ROAD || t === T.YARD || t === T.FIELD; let col = null, s = 0.075;
+    if (snow && t !== T.WATER && t !== T.BRIDGE) { col = TRC.snow; s = 0.085; } else if (soft && (wet || t === T.FIELD)) col = TRC.mud; else if (t === T.GRASS || t === T.PASTURE) { col = TRC.grass; s = 0.11; } if (!col) continue;
+    const i = trackI; trackI = (trackI + 1) % TRN; const side = a._tf ? 0.07 : -0.07, c = Math.cos(a.dir), sn = Math.sin(a.dir); ad.position.set(x - sn * side, groundY(x, z) + 0.018, z + c * side); ad.rotation.set(-Math.PI / 2, 0, -a.dir); ad.scale.set(s * 1.5, s, 1); ad.updateMatrix(); tracks.setMatrixAt(i, ad.matrix); tracks.setColorAt(i, col); trackAge[i] = 0; trackS[i] = life;
+  }
+  for (let i = 0; i < TRN; i++) { if (trackAge[i] > 1e8) continue; trackAge[i] += dt; if (trackAge[i] > trackS[i]) { tracks.setMatrixAt(i, Z0); trackAge[i] = 1e9; } }
+  tracks.instanceMatrix.needsUpdate = true; if (tracks.instanceColor) tracks.instanceColor.needsUpdate = true; ad.rotation.set(0, 0, 0); ad.scale.setScalar(1);
+}
+
 // ---------- жители ----------
 const CAP = 1536; let slotN = 0;
 const bodyG = new THREE.CylinderGeometry(0.12, 0.2, 0.5, 6); bodyG.translate(0, 0.25, 0);
@@ -1628,7 +1713,7 @@ function paintPeople() {
     else if (a.role === 'house') { c = S.hhs[a.hh].kind === 'castle' ? ROLEC.princess : WOM[a.id % 5]; hat = a.spouse >= 0 || a.widow ? COIF : null; }
     else { c = a.sex === 'f' ? WOM[a.id % 5] : PEAS[a.id % 5]; hat = a.sex === 'f' ? COIF : a.id % 3 === 0 ? STRAW : null; }
     if (a.age < 15 && a.hh === royal) hat = HATC.king;
-    bodies.setColorAt(s, c); heads.setColorAt(s, SKIN[a.id % 3]); hats.setColorAt(s, hat || c); a._hat = !!hat;
+    a._c = c; bodies.setColorAt(s, c); heads.setColorAt(s, SKIN[a.id % 3]); hats.setColorAt(s, hat || c); a._hat = !!hat;
   }
   for (const m of [bodies, heads, hats]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
 }
@@ -1873,7 +1958,7 @@ $('#card').addEventListener('click', e => {
   if (t.closest('[data-play]')) { const prev = S.agents[S.player]; if (prev) Sim.control(S, prev, false); Sim.control(S, a, true); S.player = a.id; cam.follow = a.id; drawPlay(); cardKey = ''; drawCard(); toast('Вы — ' + Sim.full(a) + '. Клик по земле — идти туда. Внизу — что можно делать.', 6); }
   if (t.closest('[data-release]')) { Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); toast(cap(Sim.full(a)) + ' снова живёт своим умом.'); }
 });
-const PLAY = [['work', 'Работать'], ['eat', 'Поесть'], ['sleep', 'Спать'], ['home', 'Домой'], ['market', 'На торг'], ['tavern', 'В таверну'], ['pray', 'В церковь'], ['talk', 'Заговорить']];
+const PLAY = [['work', 'Работать'], ['eat', 'Поесть'], ['sleep', 'Спать'], ['home', 'Домой'], ['market', 'На торг'], ['tavern', 'В таверну'], ['pray', 'В церковь'], ['talk', 'Заговорить'], ['hit', 'Ударить']];
 function drawPlay() { const el = $('#play'), a = S.agents[S.player]; if (!a || !a.alive) { el.classList.remove('on'); $('#hint').style.display = ''; return; } $('#hint').style.display = 'none'; el.classList.add('on'); if (!el.firstChild) { const b = document.createElement('b'); el.appendChild(b); for (const [k, l] of PLAY) { const bt = document.createElement('button'); bt.className = 'act ghost'; bt.dataset.cmd = k; bt.textContent = l; el.appendChild(bt); } const r = document.createElement('button'); r.className = 'act red'; r.dataset.cmd = 'release'; r.textContent = ONLINE ? 'Жить самому' : 'Отпустить'; r.title = ONLINE ? 'Герой живёт своим умом, пока вы не дадите новую команду' : ''; el.appendChild(r); if (ONLINE) el.appendChild(chatBox()); } const hh = S.hhs[a.hh]; el.firstChild.textContent = 'Вы — ' + Sim.full(a) + (ONLINE && netAuto ? ' (живёт сам)' : '') + ' · ' + Sim.actLabel(S, a) + (ONLINE && a.sat !== undefined ? ' · сытость ' + Math.round(a.sat) + ' · бодрость ' + Math.round(a.rest) : '') + ' · монет ' + Math.round(hh.coins) + ' · припасов ' + Math.round(hh.food); }
 $('#play').addEventListener('click', e => { const b = e.target.closest('button[data-cmd]'), a = S.agents[S.player]; if (!b || !a) return; if (b.dataset.cmd === 'release') { if (ONLINE) { netSend({ t: 'auto' }); return; } Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); return; } const m = doCmd(b.dataset.cmd); if (m) toast(m); drawPlay(); });
 function doCmd(cmd, x, y) { if (ONLINE) { netSend({ t: 'cmd', c: cmd, x, y }); return ''; } return Sim.command(S, S.agents[S.player], cmd, x, y); }
@@ -1909,6 +1994,7 @@ function handleFx() {
     else if (f.k === 'build') { const b = S.blds[f.id]; makeBuilding(b); buildTerrain(); buildTrees(); buildMini(); }
     else if (f.k === 'terrain') { buildTerrain(); buildTrees(); buildMini(); }
     else if (f.k === 'grave') updateGraves();
+    else if (f.k === 'hit') goreHit(f); else if (f.k === 'kill') goreKill(f);
     else if (f.k === 'ctlDead') { if (ONLINE) continue; S.player = -1; toast('Ваш герой умер. Мир живёт дальше — выберите другого жителя или создайте нового.', 9); drawPlay(); }
   }
   S.fx.length = 0;

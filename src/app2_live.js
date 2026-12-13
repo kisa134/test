@@ -21,7 +21,7 @@ function paintPeople() {
     else if (a.role === 'house') { c = S.hhs[a.hh].kind === 'castle' ? ROLEC.princess : WOM[a.id % 5]; hat = a.spouse >= 0 || a.widow ? COIF : null; }
     else { c = a.sex === 'f' ? WOM[a.id % 5] : PEAS[a.id % 5]; hat = a.sex === 'f' ? COIF : a.id % 3 === 0 ? STRAW : null; }
     if (a.age < 15 && a.hh === royal) hat = HATC.king;
-    bodies.setColorAt(s, c); heads.setColorAt(s, SKIN[a.id % 3]); hats.setColorAt(s, hat || c); a._hat = !!hat;
+    a._c = c; bodies.setColorAt(s, c); heads.setColorAt(s, SKIN[a.id % 3]); hats.setColorAt(s, hat || c); a._hat = !!hat;
   }
   for (const m of [bodies, heads, hats]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
 }
