@@ -954,35 +954,61 @@ function command(S, a, cmd, x, y) {
   }
   return '';
 }
-// ---------- насилие и расплата ----------
+// ---------- насилие, свидетели, шум, месть и расплата ----------
+function sightR(S, x, y) { const hr = (S.t % DAY) / 60, night = hr < 5 || hr > 20.5, t = S.tt[idx(clampI(x, W), clampI(y, H))]; return (night ? 3.6 : 7.5) * (t === T.FOREST ? 0.6 : 1); }
+const clampI = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v)));
+function witnesses(S, x, y, s1, s2) { const r = sightR(S, x, y), out = []; for (const o of S.agents) { if (o === s1 || o === s2 || !o.alive || o.inside || o.away || o.age < 4) continue; if (Math.hypot(o.x - x, o.y - y) < r) out.push(o); } return out; }
+const isKin = (a, b) => a.hh === b.hh || a.spouse === b.id || a.father === b.id || a.mother === b.id || b.father === a.id || b.mother === a.id || (a.father >= 0 && a.father === b.father);
+const fighter = o => o.sex === 'm' && o.age >= 16 && o.age < 58 && o.hp > 40;
 function strike(S, a, v, first) {
   if (!a.alive || !v.alive) return '';
   const strong = a.role === 'knight' || a.role === 'guard' ? 1.6 : a.role === 'smith' || a.role === 'woodcutter' ? 1.25 : 1, dmg = (14 + rng(S) * 22) * strong * (a.age < 15 ? 0.4 : 1);
   const dx = v.x - a.x, dy = v.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d; v.hp -= dmg; a.rel[v.id] = (a.rel[v.id] || 0) - 6; v.rel[a.id] = (v.rel[a.id] || 0) - 14;
-  let seen = 0; for (const o of S.agents) { if (o === a || o === v || !o.alive || o.inside || o.away || o.age < 5) continue; if (Math.hypot(o.x - v.x, o.y - v.y) < 7) { o.rel[a.id] = (o.rel[a.id] || 0) - 5; seen++; } }
-  if (first && seen) { a.wanted = Math.max(a.wanted || 0, S.t + 2 * DAY); a.crime = Math.max(a.crime || 0, 1); }
-  if (v.hp <= 0) {
-    S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg });
-    if (first) { a.crime = 2; a.wanted = S.t + 28 * DAY; mem(S, a, 'На моих руках кровь: ' + full(v) + '.'); }
-    log(S, cap(full(v)) + ' ' + G(v, 'убит', 'убита') + ' в драке. Удар ' + G(a, 'нанёс', 'нанесла') + ' ' + full(a) + (seen ? ' — на глазах у людей.' : '. Свидетелей не было.'), [v.id, a.id], 'death');
-    die(S, v, 'от руки ' + fullGen(a)); return first ? 'Вы убили человека. ' + (seen ? 'Это видели: стража будет искать вас месяц, за убийство вешают.' : 'Никто не видел. Пока.') : '';
+  if (!first && !a.blood && v.hp <= 0) v.hp = 5 + rng(S) * 8; // защитники бьют до полусмерти, насмерть — только кровная месть
+  const lethal = v.hp <= 0, ws = first ? witnesses(S, v.x, v.y, a, v) : [], seen = ws.length; let helpers = 0, screams = 0;
+  for (const o of ws) {
+    o.rel[a.id] = (o.rel[a.id] || 0) - (lethal ? 20 : 7); if (lethal) mem(S, o, 'Видел' + G(o, '', 'а') + ', как ' + full(a) + ' ' + G(a, 'убил', 'убила') + ' человека.'); if (o.ctl) continue;
+    if (o.role === 'guard' || o.role === 'knight') { go(S, o, clampI(a.x, W), clampI(a.y, H), 'idle', 4, { wlab: 'бежит на шум' }); continue; }
+    if (fighter(o) && helpers < 3 && (isKin(o, v) || (o.rel[v.id] || 0) > 6 || (o.id * 7 + 3) % 5 < 2)) { o.fight = a.id; o.fightT = S.t + (lethal ? 2 * DAY : 90); o.blood = lethal ? 1 : 0; helpers++; go(S, o, clampI(a.x, W), clampI(a.y, H), 'idle', 3, { wlab: 'бросается на обидчика' }); if (screams++ < 4) S.fx.push({ k: 'say', id: o.id, text: pick(S, ['А ну стой!', 'Держи его!', 'Ты что творишь?!']) }); continue; }
+    const hb = homeB(S, o); if (hb) goB(S, o, hb, 'rest', 80, { wlab: 'бежит в ужасе' }); if (screams++ < 5) S.fx.push({ k: 'say', id: o.id, text: pick(S, lethal ? ['Убивают!', 'Стража! Стража!', 'Господи помилуй!', 'Убийца!'] : ['Драка!', 'Стража!', 'Разнимите их!']) });
+  }
+  if (first && seen) { a.wanted = Math.max(a.wanted || 0, S.t + (lethal ? 28 : 2) * DAY); a.crime = Math.max(a.crime || 0, lethal ? 2 : 1); a.infamy = (a.infamy || 0) + (lethal ? 5 : 1); }
+  if (lethal) {
+    S.fx.push({ k: 'kill', id: v.id, by: a.id, nx, ny, pow: dmg }); if (first) mem(S, a, 'На моих руках кровь: ' + full(v) + '.');
+    for (const o of S.agents) if (o.alive && o !== a && !o.ctl && fighter(o) && isKin(o, v)) { o.fight = a.id; o.fightT = S.t + 4 * DAY; o.blood = 1; o.rel[a.id] = (o.rel[a.id] || 0) - 40; }
+    if (first && !seen) (S.corpses = S.corpses || []).push({ id: v.id, x: v.x, y: v.y, t: S.t, by: a.id });
+    log(S, cap(full(v)) + ' ' + G(v, 'убит', 'убита') + (first || !a.blood ? ' в драке' : ' из мести') + '. Удар ' + G(a, 'нанёс', 'нанесла') + ' ' + full(a) + (!first ? '.' : seen ? ' — на глазах у людей' + (helpers ? ', мужики бросились на убийцу.' : '.') : '. Свидетелей не было.'), [v.id, a.id], 'death');
+    die(S, v, 'от руки ' + fullGen(a)); return first ? 'Вы убили человека. ' + (seen ? 'Это видели ' + seen + ': крик поднят, стража ищет вас, родня убитого будет мстить.' : 'Никто не видел. Тело найдут — не стойте рядом.') : '';
   }
   S.fx.push({ k: 'hit', id: v.id, by: a.id, nx, ny }); mem(S, v, 'Меня ' + G(a, 'ударил', 'ударила') + ' ' + full(a) + '.');
   if (!first) return '';
   log(S, 'Драка: ' + full(a) + ' и ' + full(v) + ' сцепились' + (seen ? ' на глазах у людей.' : '.'), [a.id, v.id], 'talk'); let back = '';
-  if (!v.ctl) { if (v.age >= 15 && v.hp > 25 && rng(S) < (v.sex === 'm' ? 0.6 : 0.3)) { strike(S, v, a, false); back = a.alive ? ' Вам ответили ударом.' : ''; } else { const hb = homeB(S, v); if (hb) goB(S, v, hb, 'rest', 90, { wlab: 'бежит домой' }); back = ' Противник бежит.'; } }
-  return 'Удар! У противника сил: ' + Math.max(0, Math.round(v.hp)) + '.' + back + (seen ? ' Вас видели — берегитесь стражи.' : '');
+  if (!v.ctl) { if (v.age >= 15 && v.hp > 25 && rng(S) < (v.sex === 'm' ? 0.6 : 0.3)) { v.fight = a.id; v.fightT = S.t + 60; v.blood = 0; strike(S, v, a, false); back = a.alive ? ' Вам ответили ударом.' : ''; } else { const hb = homeB(S, v); if (hb) goB(S, v, hb, 'rest', 90, { wlab: 'бежит домой' }); back = ' Противник бежит.'; } }
+  return 'Удар! У противника сил: ' + Math.max(0, Math.round(v.hp)) + '.' + back + (seen ? ' Вас видели: ' + seen + (helpers ? ', на вас бегут.' : '.') : ' Никто не видел.');
 }
 function justice(S) {
+  // найденные тела
+  if (S.corpses && S.corpses.length) S.corpses = S.corpses.filter(c => {
+    if (S.t - c.t > 2 * DAY) return false; let f = null; for (const o of S.agents) { if (!o.alive || o.inside || o.away || o.age < 6 || o.id === c.by) continue; if (Math.hypot(o.x - c.x, o.y - c.y) < 4.5) { f = o; break; } } if (!f) return true;
+    const k = S.agents[c.by], near = k && k.alive && !k.inside && Math.hypot(k.x - c.x, k.y - c.y) < 12; S.fx.push({ k: 'say', id: f.id, text: 'Тело! Здесь тело!' });
+    log(S, cap(full(f)) + ' ' + G(f, 'нашёл', 'нашла') + ' тело: ' + full(S.agents[c.id]) + '. ' + (near ? 'Рядом заметили чужака — ' + full(k) + '. Стража идёт по следу.' : 'Убийцу никто не видел. Люди запирают двери.'), [f.id, c.id], 'death');
+    if (near) { k.wanted = S.t + 28 * DAY; k.crime = 2; k.infamy = (k.infamy || 0) + 3; } return false; });
+  // мстители и защитники
+  for (const a of S.agents) {
+    if (!a.alive || a.fight === undefined || a.fight < 0) continue; const v = S.agents[a.fight]; if (!v || !v.alive || S.t > a.fightT || a.hp < 25 || (!a.blood && v.hp < 32)) { a.fight = -1; continue; } if (a.inside || a.away || a.ctl || v.inside || v.away) continue;
+    const d = Math.hypot(v.x - a.x, v.y - a.y); if (d < 2.4) { if (rng(S) < 0.7) strike(S, a, v, false); } else if (d < 32) go(S, a, clampI(v.x, W), clampI(v.y, H), 'idle', 3, { wlab: 'ищет обидчика' });
+  }
+  // стража
   for (const a of S.agents) {
     if (!a.alive || !a.wanted || a.away) continue; if (S.t > a.wanted) { a.wanted = 0; a.crime = 0; continue; } if (a.inside) continue;
-    let g = null, gd = 22; for (const o of S.agents) { if (!o.alive || o.away || o.inside || o.ctl || o === a || (o.role !== 'guard' && o.role !== 'knight')) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < gd) { gd = d; g = o; } }
-    if (!g) continue; if (gd > 2.6) { go(S, g, Math.floor(a.x), Math.floor(a.y), 'idle', 5, { wlab: 'гонится за преступником' }); continue; }
+    let g = null, gd = 26; for (const o of S.agents) { if (!o.alive || o.away || o.inside || o.ctl || o === a || (o.role !== 'guard' && o.role !== 'knight')) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < gd) { gd = d; g = o; } }
+    if (!g) continue; if (gd > 2.6) { go(S, g, clampI(a.x, W), clampI(a.y, H), 'idle', 5, { wlab: 'гонится за преступником' }); continue; }
     const hh = S.hhs[a.hh];
     if (a.crime >= 2) { log(S, 'Суд был скорым: ' + full(a) + ' ' + G(a, 'повешен', 'повешена') + ' за убийство.', [a.id], 'death'); S.fx.push({ k: 'kill', id: a.id, by: g.id, nx: 0, ny: 0, pow: 8 }); die(S, a, 'на виселице'); }
     else { const fine = Math.min(Math.floor(hh.coins), 8); hh.coins -= fine; S.treasury += fine; a.hp = Math.max(5, a.hp - 12); a.wanted = 0; a.crime = 0; S.fx.push({ k: 'hit', id: a.id, by: g.id, nx: 0, ny: 0 }); log(S, 'Стража разняла драку. ' + cap(full(a)) + ' ' + G(a, 'получил', 'получила') + ' палок и ' + G(a, 'заплатил', 'заплатила') + ' штраф: ' + fine + ' ' + plural(fine, 'монета', 'монеты', 'монет') + '.', [a.id], 'talk'); }
   }
 }
+function eyesOn(S, a) { return a.inside ? 0 : witnesses(S, a.x, a.y, a, null).length; }
 // ---------- своё поселение в диких землях ----------
 function found(S, a, name) {
   if (!a || !a.alive) return 'Некому основывать.'; if (a.inside) return 'Выйдите из дома.'; if (a.age < 15) return 'Слишком молод для такого дела.';
@@ -1030,5 +1056,5 @@ function prune(S) {
   }
 }
 
-root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
+root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, eyesOn, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
 })(typeof window!=='undefined'?window:globalThis);

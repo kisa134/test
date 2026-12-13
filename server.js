@@ -65,10 +65,10 @@ const online = () => { let n = 0; for (const c of clients) if (c.ready) n++; ret
 const send = (c, o) => { if (c.ws.readyState === 1) c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); };
 const sha = t => crypto.createHash('sha256').update(t).digest('hex').slice(0, 40);
 function setOnline(id, on) { const a = S.agents[id]; if (a) a.on = on ? 1 : 0; }
-function cardMsg(id) {
+function cardMsg(id, own) {
   const a = S.agents[id]; if (!a) return null; const rel = {};
   if (a.alive) Object.keys(a.rel).filter(k => a.rel[k] > 4).sort((x, y) => a.rel[y] - a.rel[x]).slice(0, 8).forEach(k => { rel[k] = Math.round(a.rel[k] * 10) / 10; });
-  return JSON.stringify({ t: 'card', a: { id, sat: Math.round(a.sat), rest: Math.round(a.rest), soc: Math.round(a.soc), pie: Math.round(a.pie), hp: Math.round(a.hp), thought: a.thought, rel, mem: a.mem } });
+  return JSON.stringify({ t: 'card', a: { id, sat: Math.round(a.sat), rest: Math.round(a.rest), soc: Math.round(a.soc), pie: Math.round(a.pie), hp: Math.round(a.hp), thought: a.thought, rel, mem: a.mem, eyes: own && a.alive ? Sim.eyesOn(S, a) : undefined, wanted: own ? (a.wanted > S.t ? a.crime || 1 : 0) : undefined } });
 }
 const ROLES = new Set(['farmer', 'woodcutter', 'fisher', 'shepherd', 'minstrel']), CMDS = new Set(['move', 'work', 'eat', 'sleep', 'home', 'tavern', 'pray', 'market', 'talk', 'hit']);
 const cleanName = s => { s = String(s || '').replace(/[^\p{L}\- ]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
@@ -137,7 +137,7 @@ function stepOnce() {
     if (!c.ready) continue; if (c.ws.bufferedAmount > 3e6) { c.ws.terminate(); continue; }
     send(c, msg);
     if (c.pendingYou >= 0) { send(c, { t: 'you', id: c.pendingYou }); c.pendingYou = -1; }
-    if (stepN % 2 === 0) { if (c.watch >= 0) { const s = cardMsg(c.watch); if (s) send(c, s); } if (c.hero >= 0 && c.hero !== c.watch) { const s = cardMsg(c.hero); if (s) send(c, s); } }
+    if (stepN % 2 === 0) { if (c.watch >= 0 && c.watch !== c.hero) { const s = cardMsg(c.watch); if (s) send(c, s); } if (c.hero >= 0) { const s = cardMsg(c.hero, true); if (s) send(c, s); } }
     if (!c.auto && c.hero >= 0 && now - c.last > AFK_MS) { const a = myHero(c); if (a) { c.auto = true; Sim.control(S, a, false); send(c, { t: 'auto', on: true }); } }
   }
 }
