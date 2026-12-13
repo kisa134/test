@@ -47,7 +47,7 @@ const hotRec = a => { let s = '[' + a.id + ',' + Math.round(a.x * 100) + ',' + M
 const hhRec = h => JSON.stringify(Object.assign({}, h, { food: Math.round(h.food), coins: Math.round(h.coins) }));
 const fRec = f => JSON.stringify(Object.assign({}, f, { left: Math.round(f.left * 50) / 50, work: 0 }));
 const gRec = () => { const o = {}; for (const k of GKEYS) o[k] = typeof S[k] === 'number' ? Math.round(S[k] * 10) / 10 : S[k]; return JSON.stringify(o); };
-const stRec = st => JSON.stringify({ id: st.id, name: st.name, cx: st.cx, cy: st.cy, founder: st.founder, soc: st.soc, mk: st.mk });
+const stRec = st => JSON.stringify({ id: st.id, name: st.name, cx: st.cx, cy: st.cy, founder: st.founder, soc: st.soc, mk: st.mk && { p: st.mk.p, q: st.mk.q } });
 const rep = { a: [], h: [], hh: [], b: [], f: [], st: [], g: '', logSeq: 0, terr: '' };
 function terrain() { return '{"tt":[' + Array.from(S.tt).join(',') + '],"th":[' + Array.from(S.th).join(',') + ']}'; }
 function diff(list, cache, fn) { let out = null; for (let i = 0; i < list.length; i++) { const s = fn(list[i]); if (cache[i] !== s) { cache[i] = s; (out || (out = [])).push(s); } } return out; }
@@ -70,7 +70,7 @@ function cardMsg(id, own) {
   if (a.alive) Object.keys(a.rel).filter(k => a.rel[k] > 4).sort((x, y) => a.rel[y] - a.rel[x]).slice(0, 8).forEach(k => { rel[k] = Math.round(a.rel[k] * 10) / 10; });
   return JSON.stringify({ t: 'card', a: { id, sat: Math.round(a.sat), rest: Math.round(a.rest), soc: Math.round(a.soc), pie: Math.round(a.pie), hp: Math.round(a.hp), thought: a.thought, rel, mem: a.mem, eyes: own && a.alive ? Sim.eyesOn(S, a) : undefined, wanted: own ? (a.wanted > S.t ? a.crime || 1 : 0) : undefined } });
 }
-const ROLES = new Set(['farmer', 'woodcutter', 'fisher', 'shepherd', 'minstrel']), CMDS = new Set(['move', 'work', 'eat', 'sleep', 'home', 'tavern', 'pray', 'market', 'talk', 'hit', 'alms', 'gift', 'steal', 'bribe', 'rally']);
+const ROLES = new Set(['farmer', 'woodcutter', 'fisher', 'shepherd', 'minstrel']), CMDS = new Set(['move', 'work', 'eat', 'sleep', 'home', 'tavern', 'pray', 'market', 'talk', 'hit', 'alms', 'gift', 'steal', 'bribe', 'rally', 'buy', 'sell', 'lend', 'hire', 'fire']);
 const cleanName = s => { s = String(s || '').replace(/[^\p{L}\- ]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
 const cleanChat = s => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 function myHero(c) { const a = c.hero >= 0 ? S.agents[c.hero] : null; return a && a.alive ? a : null; }
@@ -100,7 +100,7 @@ function onMessage(c, raw) {
   if (m.t === 'cmd') {
     if (!CMDS.has(m.c)) return; let x = 0, y = 0;
     if (m.c === 'move') { x = m.x | 0; y = m.y | 0; if (!Number.isInteger(m.x) || !Number.isInteger(m.y) || x < 0 || y < 0 || x >= W || y >= H) return; }
-    if (m.c === 'hit') x = Number.isInteger(m.x) ? m.x : -1;
+    if (m.c === 'hit') x = Number.isInteger(m.x) ? m.x : -1; if (m.c === 'buy' || m.c === 'sell') { if (!Number.isInteger(m.x) || m.x < 0 || m.x > 6) return; x = m.x; coldDue = true; }
     wake(c); const r = Sim.command(S, a, m.c, x, y); if (r) send(c, { t: 'msg', text: r });
   } else if (m.t === 'pos') {
     if (typeof m.x !== 'number' || typeof m.y !== 'number' || typeof m.d !== 'number' || !isFinite(m.x) || !isFinite(m.y) || !isFinite(m.d)) return; const dt = Math.min(1.5, (now - (c.posT || 0)) / 1000), dist = Math.hypot(m.x - a.x, m.y - a.y);
