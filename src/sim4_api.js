@@ -45,6 +45,7 @@ function command(S, a, cmd, x, y) {
     case 'tavern': { if (hh.coins < 1) return 'В кошеле пусто.'; hh.coins -= 1; const th = S.hhs[S.blds[S.tavern].hh]; if (th) th.coins += 1; goB(S, a, S.blds[S.tavern], 'tavern', 80, { wlab: 'идёт в таверну' }); return ''; }
     case 'pray': goB(S, a, S.blds[S.churchB], 'pray', 40, { wlab: 'идёт в церковь' }); return '';
     case 'market': { const p = pick(S, S.spots.square); go(S, a, p[0], p[1], 'buy', 40, { wlab: 'идёт на торг' }); return ''; }
+    case 'alms': case 'gift': case 'steal': case 'bribe': case 'rally': return civic(S, a, cmd);
     case 'hit': {
       if (a.inside) return 'В доме драться тесно. Выйдите на улицу.'; let best = null, bd = 1.9; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
       if (x >= 0 && S.agents[x] && S.agents[x] !== a) { const o = S.agents[x]; if (o.alive && !o.inside && !o.away && Math.hypot(o.x - a.x, o.y - a.y) < 2.5) best = o; }

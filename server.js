@@ -70,7 +70,7 @@ function cardMsg(id, own) {
   if (a.alive) Object.keys(a.rel).filter(k => a.rel[k] > 4).sort((x, y) => a.rel[y] - a.rel[x]).slice(0, 8).forEach(k => { rel[k] = Math.round(a.rel[k] * 10) / 10; });
   return JSON.stringify({ t: 'card', a: { id, sat: Math.round(a.sat), rest: Math.round(a.rest), soc: Math.round(a.soc), pie: Math.round(a.pie), hp: Math.round(a.hp), thought: a.thought, rel, mem: a.mem, eyes: own && a.alive ? Sim.eyesOn(S, a) : undefined, wanted: own ? (a.wanted > S.t ? a.crime || 1 : 0) : undefined } });
 }
-const ROLES = new Set(['farmer', 'woodcutter', 'fisher', 'shepherd', 'minstrel']), CMDS = new Set(['move', 'work', 'eat', 'sleep', 'home', 'tavern', 'pray', 'market', 'talk', 'hit']);
+const ROLES = new Set(['farmer', 'woodcutter', 'fisher', 'shepherd', 'minstrel']), CMDS = new Set(['move', 'work', 'eat', 'sleep', 'home', 'tavern', 'pray', 'market', 'talk', 'hit', 'alms', 'gift', 'steal', 'bribe', 'rally']);
 const cleanName = s => { s = String(s || '').replace(/[^\p{L}\- ]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; };
 const cleanChat = s => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 function myHero(c) { const a = c.hero >= 0 ? S.agents[c.hero] : null; return a && a.alive ? a : null; }
