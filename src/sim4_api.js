@@ -67,7 +67,7 @@ const isKin = (a, b) => a.hh === b.hh || a.spouse === b.id || a.father === b.id 
 const fighter = o => o.sex === 'm' && o.age >= 16 && o.age < 58 && o.hp > 40;
 function strike(S, a, v, first) {
   if (!a.alive || !v.alive) return '';
-  const strong = a.role === 'knight' || a.role === 'guard' ? 1.6 : a.role === 'smith' || a.role === 'woodcutter' ? 1.25 : 1, dmg = (14 + rng(S) * 22) * strong * (a.age < 15 ? 0.4 : 1);
+  const strong = (a.role === 'knight' || a.role === 'guard' ? 1.6 : a.role === 'smith' || a.role === 'woodcutter' || a.role === 'miner' ? 1.25 : 1) * (a.g ? 0.7 + a.g.str * 0.06 : 1), dmg = (14 + rng(S) * 22) * strong * (a.age < 15 ? 0.4 : 1);
   const dx = v.x - a.x, dy = v.y - a.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d; v.hp -= dmg; a.rel[v.id] = (a.rel[v.id] || 0) - 6; v.rel[a.id] = (v.rel[a.id] || 0) - 14;
   if (!first && !a.blood && v.hp <= 0) v.hp = 5 + rng(S) * 8; // защитники бьют до полусмерти, насмерть — только кровная месть
   const lethal = v.hp <= 0, ws = first ? witnesses(S, v.x, v.y, a, v) : [], seen = ws.length; let helpers = 0, screams = 0;
@@ -163,4 +163,4 @@ function prune(S) {
   }
 }
 
-root.Sim = { CLS, W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, eyesOn, place, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
+root.Sim = { CLS, RESN, BASEP, W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, eyesOn, place, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };

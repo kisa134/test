@@ -33,7 +33,7 @@ $('#folkList').addEventListener('click', e => { const b = e.target.closest('butt
 function select(id, fly) { sel.agent = id; sel.bld = -1; cardKey = ''; if (ONLINE) netSend({ t: 'watch', id }); if (id < 0) { cam.follow = -1; $('#card').classList.remove('on'); closeInterior(); return; } const a = S.agents[id]; if (fly && a) { if (a.alive && !a.away) { cam.x = a.x; cam.z = a.y; cam.follow = id; if (cam.zoom < 1.6) cam.zoom = 1.9; } } drawCard(); }
 function selectB(id) { if (ONLINE) netSend({ t: 'watch', id: -1 }); sel.bld = id; sel.agent = -1; cam.follow = -1; cardKey = ''; drawCard(); if (openInterior(id)) toast('Крыша снята. Трогайте всё: очаг, сундук, постели, кота. Пятна на полу оттираются кликом.', 6); }
 const link = a => a ? '<a data-go="' + a.id + '"' + (a.alive ? '' : ' class="dead"') + '>' + esc(a.name) + (a.alive ? '' : ' †') + '</a>' : '';
-const need = (name, v) => '<div class="need ' + (v < 25 ? 'low' : v < 50 ? 'mid' : '') + '"><span>' + name + '</span><i><b style="width:' + Math.round(v) + '%"></b></i><span>' + Math.round(v) + '</span></div>';
+const need = (name, v) => v === undefined ? '<div class="need"><span>' + name + '</span><i></i><span>…</span></div>' : '<div class="need ' + (v < 25 ? 'low' : v < 50 ? 'mid' : '') + '"><span>' + name + '</span><i><b style="width:' + Math.round(v) + '%"></b></i><span>' + Math.round(v) + '</span></div>';
 let cardKey = '';
 function drawCard() {
   const card = $('#card'); let h = '';
@@ -53,8 +53,9 @@ function drawCard() {
       h += '<div class="chips">' + a.traits.map(t => '<span>' + Sim.TRAITS[t][a.sex === 'm' ? 0 : 1] + '</span>').join('') + '</div>';
       const where = a.inside && a.bld >= 0 ? ' · ' + S.blds[a.bld].name : '';
       h += '<div class="now"><b>Сейчас: ' + esc(Sim.actLabel(S, a) + where) + '</b><q>' + esc(a.thought || '…') + '</q></div>';
+      if (a.g) h += '<div class="sub" style="margin-top:7px">От роду: ' + geneText(a) + '</div>';
       h += '<h3>Состояние</h3>' + need('Сытость', a.sat) + need('Бодрость', a.rest) + need('Общение', a.soc) + need('Вера', a.pie) + need('Здоровье', a.hp);
-      h += '<h3>Дом и двор</h3><dl><dt>Дом</dt><dd><a data-b="' + a.home + '">' + esc(S.blds[a.home].name) + '</a></dd>' + (hh.kind === 'castle' ? '<dt>Стол</dt><dd>из королевского амбара</dd>' : '<dt>Припасы</dt><dd>' + Math.round(hh.food) + ' мер</dd>') + '<dt>Монеты</dt><dd>' + Math.round(hh.coins) + '</dd>' + (hh.cls !== undefined ? '<dt>Достаток</dt><dd>' + Sim.CLS[hh.cls] + '</dd>' : '') + (hh.field >= 0 ? '<dt>Надел</dt><dd>три полосы: озимь, ярь, пар</dd>' : '') + '</dl>';
+      h += '<h3>Дом и двор</h3><dl><dt>Дом</dt><dd><a data-b="' + a.home + '">' + esc(S.blds[a.home].name) + '</a></dd>' + (hh.kind === 'castle' ? '<dt>Стол</dt><dd>из королевского амбара</dd>' : '<dt>Припасы</dt><dd>' + Math.round(hh.food) + ' мер</dd>') + '<dt>Монеты</dt><dd>' + Math.round(hh.coins) + '</dd>' + (hh.cls !== undefined ? '<dt>Достаток</dt><dd>' + Sim.CLS[hh.cls] + (hh.noble ? ', жалованное дворянство' : '') + '</dd>' : '') + (hh.st ? '<dt>Запасы</dt><dd>' + ['wood', 'stone', 'iron', 'wool', 'tools', 'cloth'].map(k => [k, k === 'wood' ? hh.wood : hh.st[k]]).filter(x => x[1] >= 0.5).map(x => Sim.RESN[x[0]] + ' ' + Math.round(x[1])).join(' · ') + (hh.noTools ? ' · инструмента нет, урожай страдает' : '') + '</dd>' : '') + (hh.debt && S.hhs[hh.debt.to] ? '<dt>Долг</dt><dd>' + hh.debt.amt + ' мер двору ' + esc(S.hhs[hh.debt.to].sur) + '</dd>' : '') + (hh.field >= 0 && S.fields[hh.field] && S.fields[hh.field].owner !== undefined && S.hhs[S.fields[hh.field].owner] ? '<dt>Земля</dt><dd>чужая: пашут за долю для двора ' + esc(S.hhs[S.fields[hh.field].owner].sur) + '</dd>' : '') + (hh.field >= 0 ? '<dt>Надел</dt><dd>три полосы: озимь, ярь, пар</dd>' : '') + '</dl>';
     }
     const fam = []; if (a.spouse >= 0) fam.push(['Супруг' + Sim.G(a, 'а', ''), [A(a.spouse)]]); if (a.betro >= 0) fam.push([Sim.G(a, 'Невеста', 'Жених'), [A(a.betro)]]); if (a.father >= 0) fam.push(['Отец', [A(a.father)]]); if (a.mother >= 0) fam.push(['Мать', [A(a.mother)]]); if (a.kids.length) fam.push(['Дети', a.kids.map(A)]);
     if (fam.length) h += '<h3>Семья</h3><dl>' + fam.map(f => '<dt>' + f[0] + '</dt><dd>' + f[1].map(link).join(', ') + '</dd>').join('') + '</dl>';
@@ -94,7 +95,7 @@ const CLSC = ['#b33a2a', '#c9803a', '#a9a27a', '#7aa34f', '#c9a44a', '#8fb0e6'];
 function drawLand() {
   if (!$('#land').classList.contains('on')) return; const u = S.unrest || 0, mood = u < 4 ? 'В королевстве спокойно.' : u < 9 ? 'Народ ворчит, но терпит.' : u < 16 ? 'Нужда и злость растут. До бунта недалеко.' : 'Край на грани бунта.';
   let h = '<p class="big">' + mood + '</p><p>Недовольство ' + u + ' · краж с начала летописи: ' + (S.crimes || 0) + '</p><div class="leg">' + Sim.CLS.map((n, i) => '<span><i style="background:' + CLSC[i] + '"></i>' + n + '</span>').join('') + '</div>';
-  for (const st of S.setts) { const so = st.soc; if (!so || !so.pop) continue; h += '<h4><span>' + esc(st.name) + '</span><small>' + so.pop + ' ' + Sim.plural(so.pop, 'житель', 'жителя', 'жителей') + '</small></h4><div class="mix">' + so.cls.map((n, i) => n ? '<i style="width:' + (n / so.pop * 100).toFixed(1) + '%;background:' + CLSC[i] + '" title="' + Sim.CLS[i] + ': ' + n + '"></i>' : '').join('') + '</div><p>' + (so.hungry ? 'впроголодь живут ' + so.hungry + ' · ' : '') + 'краж за месяц: ' + Math.round(so.crime) + ' · недовольство ' + so.unrest + '</p>'; }
+  for (const st of S.setts) { const so = st.soc; if (!so || !so.pop) continue; h += '<h4><span>' + esc(st.name) + '</span><small>' + so.pop + ' ' + Sim.plural(so.pop, 'житель', 'жителя', 'жителей') + '</small></h4><div class="mix">' + so.cls.map((n, i) => n ? '<i style="width:' + (n / so.pop * 100).toFixed(1) + '%;background:' + CLSC[i] + '" title="' + Sim.CLS[i] + ': ' + n + '"></i>' : '').join('') + '</div><p>' + (so.hungry ? 'впроголодь живут ' + so.hungry + ' · ' : '') + 'краж за месяц: ' + Math.round(so.crime) + ' · недовольство ' + so.unrest + '</p>' + (st.mk ? '<p>цены: ' + Object.keys(st.mk.p).map(k => { const r = st.mk.p[k] / Sim.BASEP[k]; return Sim.RESN[k] + ' ' + st.mk.p[k] + (r > 1.6 ? ' ▲' : r < 0.6 ? ' ▼' : ''); }).join(' · ') + '</p>' : ''); }
   if (!S.setts.some(st => st.soc && st.soc.pop)) h += '<p>Писец ещё считает дворы. Загляните завтра.</p>'; const el = $('#landBody'); if (el._h !== h) { el.innerHTML = h; el._h = h; }
 }
 let ovlOn = false, ovlMesh = null;
@@ -105,6 +106,7 @@ function drawOverlay() {
   for (const h of S.hhs) { if (!h.members.length || h.cls === undefined || n >= 400) continue; const b = S.blds[h.home]; if (!b) continue; d.position.set(b.x + b.w / 2, groundY(b.x + b.w / 2, b.y + b.h / 2) + 3.4, b.y + b.h / 2); d.updateMatrix(); ovlMesh.setMatrixAt(n, d.matrix); ovlMesh.setColorAt(n, c.set(CLSC[h.cls])); n++; }
   ovlMesh.count = n; ovlMesh.instanceMatrix.needsUpdate = true; if (ovlMesh.instanceColor) ovlMesh.instanceColor.needsUpdate = true;
 }
+function geneText(a) { const g = a.g, f = a.sex === 'f', o = []; if (g.str >= 8) o.push(f ? 'сильна' : 'силён'); else if (g.str <= 3) o.push(f ? 'слаба' : 'слаб'); if (g.wit >= 8) o.push(f ? 'смекалиста' : 'смекалист'); else if (g.wit <= 3) o.push(f ? 'простовата' : 'простоват'); if (g.cha >= 8) o.push(f ? 'обаятельна' : 'обаятелен'); else if (g.cha <= 3) o.push(f ? 'нелюдима' : 'нелюдим'); if (g.hlt >= 8) o.push('крепкого здоровья'); else if (g.hlt <= 3) o.push(f ? 'хворая' : 'хворый'); if (g.tall >= 4) o.push(f ? 'высокая' : 'высокий'); else if (g.tall <= 0) o.push(f ? 'мала ростом' : 'мал ростом'); return o.length ? o.join(', ') : 'ничем не выделяется'; }
 function drawTop() {
   const m = S.t % DAY, hh = String((m / 60) | 0).padStart(2, '0'), mm = String(m % 60).padStart(2, '0'); $('#clock').textContent = hh + ':' + mm;
   const day = Sim.dayOf(S); $('#date').textContent = Sim.dateStr(S) + ' · ' + Sim.WDAYS[day % 7];
@@ -125,7 +127,7 @@ let acc = 0, lastT = 0, lastTint = -1, lastDay = -1, uiT = 0, slowT = 0, saveT =
 function handleFx() {
   for (const f of S.fx) {
     if (f.k === 'say') { if (f.chat) { addChat(f.id, f.text); addSay(f.id, f.text, true); } else if (speed <= 4 && cam.zoom > 0.75) addSay(f.id, f.text); }
-    else if (f.k === 'build') { const b = S.blds[f.id]; makeBuilding(b); buildTerrain(); buildTrees(); buildMini(); }
+    else if (f.k === 'build') { const b = S.blds[f.id], old = bMeshes.get(f.id); if (old) { if (sel.bld === f.id) closeInterior(); bGroup.remove(old); } makeBuilding(b); buildTerrain(); buildTrees(); buildMini(); }
     else if (f.k === 'terrain') { buildTerrain(); buildTrees(); buildMini(); }
     else if (f.k === 'grave') updateGraves();
     else if (f.k === 'hit') goreHit(f); else if (f.k === 'kill') goreKill(f);

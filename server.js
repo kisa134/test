@@ -39,7 +39,7 @@ function saveWorld(sync) {
 S = loadWorld() || Sim.create(SEED);
 
 // ---------- реплика: что видят клиенты ----------
-const COLD = ['id', 'name', 'sur', 'sex', 'age', 'role', 'hh', 'home', 'spouse', 'father', 'mother', 'kids', 'alive', 'away', 'widow', 'traits', 'betro', 'shift', 'cause', 'diedT', 'pl', 'on', 'born'];
+const COLD = ['id', 'name', 'sur', 'sex', 'age', 'role', 'hh', 'home', 'spouse', 'father', 'mother', 'kids', 'alive', 'away', 'widow', 'traits', 'betro', 'shift', 'cause', 'diedT', 'pl', 'on', 'born', 'g', 'emp'];
 const GKEYS = ['granary', 'treasury', 'churchStore', 'king', 'graves', 'royalHH', 'stats', 'sched', 'weather', 'reign', 'unrest', 'crimes'];
 const STATIC_SKIP = new Set(['agents', 'hhs', 'blds', 'fields', 'log', 'fx', 'reach', 'tt', 'th', 'player', 'rs', 'routes', 'edges', 'vacant', 'logSeq', 'harv']);
 const coldRec = a => { const o = {}; for (const k of COLD) if (a[k] !== undefined) o[k] = a[k]; return JSON.stringify(o); };
@@ -47,7 +47,7 @@ const hotRec = a => { let s = '[' + a.id + ',' + Math.round(a.x * 100) + ',' + M
 const hhRec = h => JSON.stringify(Object.assign({}, h, { food: Math.round(h.food), coins: Math.round(h.coins) }));
 const fRec = f => JSON.stringify(Object.assign({}, f, { left: Math.round(f.left * 50) / 50, work: 0 }));
 const gRec = () => { const o = {}; for (const k of GKEYS) o[k] = typeof S[k] === 'number' ? Math.round(S[k] * 10) / 10 : S[k]; return JSON.stringify(o); };
-const stRec = st => JSON.stringify({ id: st.id, name: st.name, cx: st.cx, cy: st.cy, founder: st.founder, soc: st.soc });
+const stRec = st => JSON.stringify({ id: st.id, name: st.name, cx: st.cx, cy: st.cy, founder: st.founder, soc: st.soc, mk: st.mk });
 const rep = { a: [], h: [], hh: [], b: [], f: [], st: [], g: '', logSeq: 0, terr: '' };
 function terrain() { return '{"tt":[' + Array.from(S.tt).join(',') + '],"th":[' + Array.from(S.th).join(',') + ']}'; }
 function diff(list, cache, fn) { let out = null; for (let i = 0; i < list.length; i++) { const s = fn(list[i]); if (cache[i] !== s) { cache[i] = s; (out || (out = [])).push(s); } } return out; }

@@ -1,7 +1,7 @@
 
 // ===== общество: достаток, нужда, воровство, недовольство, бунты =====
 const CLS = ['нищие', 'бедняки', 'середняки', 'зажиточные', 'богачи', 'знать'], RIOT_AT = 9;
-function hhClass(h) { if (h.kind === 'castle' || h.inst) return 5; const per = (h.coins + h.food * 0.25 + (h.field >= 0 ? 30 : 0)) / Math.max(1, h.members.length); return per < 5 ? 0 : per < 13 ? 1 : per < 34 ? 2 : per < 80 ? 3 : 4; }
+function hhClass(h) { if (h.kind === 'castle' || h.inst || h.noble) return 5; const per = (h.coins + h.food * 0.25 + (h.field >= 0 ? 30 : 0)) / Math.max(1, h.members.length); return per < 5 ? 0 : per < 13 ? 1 : per < 34 ? 2 : per < 80 ? 3 : 4; }
 function society(S) {
   const day = dayOf(S);
   for (const st of S.setts) st.soc = { pop: 0, cls: [0, 0, 0, 0, 0, 0], hungry: 0, crime: Math.round(((st.soc && st.soc.crime) || 0) * 0.93 * 100) / 100, unrest: (st.soc && st.soc.unrest) || 0 };

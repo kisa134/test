@@ -40,7 +40,7 @@ function drawPeople(alpha, time, dt) {
     const tx = px + (a.x - px) * alpha + jx, tz = py + (a.y - py) * alpha + jz;
     if (RX[i] === undefined) { RX[i] = tx; RZ[i] = tz; RY[i] = groundY(tx, tz); } else { const k = Math.min(1, dt * 14); RX[i] += (tx - RX[i]) * k; RZ[i] += (tz - RZ[i]) * k; }
     const gy = groundY(RX[i], RZ[i]); RY[i] += (gy - RY[i]) * Math.min(1, dt * 9);
-    const sc = (a.age < 15 ? 0.5 + a.age * 0.03 : a.sex === 'f' ? 0.94 : 1) * 1.22; let y = RY[i], lean = 0;
+    const sc = (a.age < 15 ? 0.5 + a.age * 0.03 : a.sex === 'f' ? 0.94 : 1) * 1.22 * (a.g ? 0.94 + a.g.tall * 0.03 : 1); let y = RY[i], lean = 0;
     if (walking) y += Math.abs(Math.sin(time * 9 + i)) * 0.05; else if (WALKY[a.act]) lean = Math.sin(time * 4.5 + i) * 0.28 + 0.2; else if (a.act === 'play' || a.act === 'bonfire' || a.act === 'feast' || a.act === 'wedding') y += Math.abs(Math.sin(time * 6 + i * 1.7)) * 0.09;
     dummy.position.set(RX[i], y, RZ[i]); dummy.rotation.set(0, 0, 0); dummy.rotation.y = -a.dir + Math.PI / 2; dummy.rotation.x = lean; dummy.scale.set(sc, a.age > 64 ? sc * 0.93 : sc, sc); dummy.updateMatrix();
     if (fp && i === S.player) { bodies.setMatrixAt(s, ZERO); heads.setMatrixAt(s, ZERO); hats.setMatrixAt(s, ZERO); for (let q = 0; q < 2; q++) { legsM.setMatrixAt(s * 2 + q, ZERO); armsM.setMatrixAt(s * 2 + q, ZERO); } continue; }

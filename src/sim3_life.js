@@ -129,7 +129,7 @@ function harvest(S, a, f) {
   if (!f || f.left <= 0) return; const doy = dayOf(S) % YEARD; if (doy < 14 || doy > 20) return;
   const tiles = f.w * f.h * 2 / 3, q = S.weather * Math.max(0.6, Math.min(1.1, f.work / (f.dem ? 90 : 42)));
   const part = Math.min(f.left, f.dem ? 1 / 40 : 1 / 18); f.left -= part; const gross = tiles * YIELD * q * part;
-  if (f.dem) { S.granary += gross; S.harv.dem += gross; } else { const hh = S.hhs[a.hh]; hh.food += gross * 0.7; S.granary += gross * 0.2; S.churchStore += gross * 0.1; S.harv.rent += gross * 0.2; S.harv.tithe += gross * 0.1; S.harv.own += gross * 0.7; }
+  if (f.dem) { S.granary += gross; S.harv.dem += gross; } else { const hh = S.hhs[a.hh], pen = hh.noTools ? 0.7 : 1, own = f.owner !== undefined && f.owner !== hh.id ? S.hhs[f.owner] : null; if (own && own.members.length) { hh.food += gross * 0.45 * pen; own.food += gross * 0.25 * pen; } else hh.food += gross * 0.7 * pen; S.granary += gross * 0.2; S.churchStore += gross * 0.1; S.harv.rent += gross * 0.2; S.harv.tithe += gross * 0.1; S.harv.own += gross * 0.7; }
 }
 function buy(S, hh) {
   const n = hh.members.length; const need = n * 14 - hh.food;
@@ -495,7 +495,7 @@ function dailyTick(S) {
   const day = dayOf(S), doy = day % YEARD, wd = day % 7, season = (doy / 7) | 0, year = Y0 + ((day / YEARD) | 0);
   S.sched = S.sched.filter(e => e.day >= day);
   if (wd === 0) prune(S);
-  growFounded(S); society(S);
+  growFounded(S); economy(S); society(S);
   if (doy === 0 && day > 0) { S.weather = 0.62 + rng(S) * 0.66; S.weatherTold = false; for (const f of S.fields) { f.work = 0; f.left = 1; } S.fx.push({ k: 'terrain' }); }
   if (doy % 7 === 0) log(S, ['Весна ' + year + ' года. Сошёл снег, крестьяне выводят волов на пашню.', 'Лето. Хлеба поднялись, начинается покос.', 'Осень. Пора жатвы: серпы наточены, амбары ждут зерна.', 'Зима. Поля под снегом, дым над каждой крышей.'][season], [], 'season');
   if (doy === 9 && !S.weatherTold) { S.weatherTold = true; if (S.weather < 0.82) log(S, 'Засуха. Колос тощий — быть голодной зиме.', [], 'season'); else if (S.weather > 1.12) log(S, 'Дожди в меру, солнце в меру. Год обещает добрый урожай.', [], 'season'); }
