@@ -1301,6 +1301,7 @@ function inherit(S, a, hh) { // наследство: земля старшем�
   const last = !adults.length, share = hh.coins * (last ? 1 : 0.4) / heirs.length, hs = [...new Set(heirs.map(k => k.hh))]; let landTo = null;
   for (const k of heirs) { const kh = S.hhs[k.hh]; kh.coins += share; if (last) kh.food += hh.food / heirs.length; } hh.coins -= share * heirs.length; if (last) hh.food = 0;
   const fid = last ? hh.field : hh.field2; if (fid !== undefined && fid >= 0 && S.fields[fid]) { const el = heirs.find(k => k.sex === 'm') || heirs[0], eh = S.hhs[el.hh], f = S.fields[fid]; if (eh.field < 0) { eh.field = fid; f.hh = eh.id; landTo = el; } else if (eh.field2 === undefined) { eh.field2 = fid; f.hh = eh.id; landTo = el; } if (landTo) { if (last) hh.field = -1; else hh.field2 = undefined; for (const k of heirs) if (k.hh !== el.hh) hrelAdd(S, k.hh, el.hh, -12); } }
+  if (share >= 3 || landTo) S.stats.inherited = (S.stats.inherited || 0) + 1; if (landTo) S.stats.landInh = (S.stats.landInh || 0) + 1;
   if (share >= 3 || landTo) log(S, 'Наследство двора ' + hh.sur + ': ' + (landTo ? 'надел отошёл ' + (landTo.sex === 'm' ? 'сыну' : 'дочери') + ' — ' + full(landTo) + (hs.length > 1 ? ', остальным — по ' + Math.round(share) + ' ' + plural(Math.round(share), 'монете', 'монеты', 'монет') + '. Обделённые запомнят.' : '.') : 'детям досталось по ' + Math.round(share) + ' ' + plural(Math.round(share), 'монете', 'монеты', 'монет') + '.'), heirs.slice(0, 2).map(k => k.id), 'death');
 }
 function kin(S) {
