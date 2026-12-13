@@ -1410,7 +1410,7 @@ function buildTorches() {
   buildAmbient();
 }
 function gothFrame(dt, time) {
-  ambFrame(dt, time);
+  ambFrame(dt, time); interiorFrame(dt, time);
   const d = 320; scene.fog.color.copy(scene.background); scene.fog.near = d - 12 / cam.zoom; scene.fog.far = d + 66 / cam.zoom;
   const me = S.agents[S.player]; let hx = cam.x, hz = cam.z, mine = false;
   if (me && me.alive && !me.away && !me.inside && RX[me.id] !== undefined) { hx = RX[me.id]; hz = RZ[me.id]; mine = true; }
@@ -1430,18 +1430,35 @@ const ad = new THREE.Object3D(), ac = new THREE.Color(), Z0 = new THREE.Matrix4(
 const imesh = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = !!shadow; for (let i = 0; i < n; i++) m.setMatrixAt(i, Z0); amb.add(m); return m; };
 const softTex = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const s of stops) gr.addColorStop(s[0], s[1]); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 
-// трава
-let grass = null, grassTiles = [];
-const tuftG = (() => { const p = [], nr = []; for (let k = 0; k < 3; k++) { const a = k * 2.1, c = Math.cos(a), s = Math.sin(a), h = 0.26 + k * 0.05, l = 0.07; p.push(-0.035 * c, 0, -0.035 * s, 0.035 * c, 0, 0.035 * s, l * s, h, -l * c); for (let j = 0; j < 3; j++) nr.push(0, 1, 0); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); return g; })();
-const grassMat = windMat(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 1.6);
+// трава: плотные поля, по которым ветер гонит волны света
+let grass = null, grassN = 0, grassXY = null;
+const tuftG = (() => { const p = [], nr = []; for (let k = 0; k < 4; k++) { const a = k * 1.7 + 0.4, c = Math.cos(a), s = Math.sin(a), h = 0.3 + (k % 3) * 0.07, l = 0.05 + k * 0.012, ox = c * 0.05 * k, oz = s * 0.05 * k; p.push(ox - 0.03 * c, 0, oz - 0.03 * s, ox + 0.03 * c, 0, oz + 0.03 * s, ox + l * s, h, oz - l * c); for (let j = 0; j < 3; j++) nr.push(0, 1, 0); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); return g; })();
+const grassMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+grassMat.onBeforeCompile = sh => {
+  sh.uniforms.uT = WIND.t; sh.uniforms.uG = WIND.g;
+  sh.vertexShader = 'uniform float uT;\nuniform float uG;\nvarying float vWave;\nvarying float vH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+vH = clamp(transformed.y / 0.36, 0.0, 1.0); vWave = 0.0;
+#ifdef USE_INSTANCING
+vec2 gp = instanceMatrix[3].xz; float gd = dot(gp, vec2(${WX.toFixed(2)}, ${WZ.toFixed(2)}));
+float band = sin(gd * 0.33 - uT * 1.5) * 0.5 + 0.5; band = band * band;
+float rip = sin(gd * 1.3 - uT * 3.1 + gp.y * 0.7) * 0.5 + 0.5;
+float flut = sin(uT * 6.0 + gp.x * 3.1 + gp.y * 2.3) * 0.12;
+float bend = (0.12 + band * 0.95 + rip * 0.3 + flut) * uG; vWave = band * 0.75 + rip * 0.25;
+float gs = dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+vec3 wo = vec3(${WX.toFixed(2)}, 0.0, ${WZ.toFixed(2)}) * bend * 0.85 * transformed.y * transformed.y; wo.y = -bend * bend * 0.3 * transformed.y * transformed.y;
+transformed += transpose(mat3(instanceMatrix)) * wo / gs * sqrt(gs);
+#endif`);
+  sh.fragmentShader = 'varying float vWave;\nvarying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.15, vH) * (1.0 + vWave * vH * 0.9);');
+};
 function buildGrass() {
-  if (grass) { amb.remove(grass); grass.dispose(); } grassTiles = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = S.tt[y * W + x]; if (t !== T.GRASS && t !== T.PASTURE && t !== T.GRAVE) continue; const n = hash(x, y, 61) < 0.55 ? (hash(x, y, 62) < 0.45 ? 2 : 1) : 0; for (let k = 0; k < n; k++) grassTiles.push(x, y, k); }
-  const n = grassTiles.length / 3; grass = new THREE.InstancedMesh(tuftG, grassMat, Math.max(1, n)); grass.count = n; grass.frustumCulled = false; grass.receiveShadow = true; ad.scale.setScalar(1);
-  for (let i = 0; i < n; i++) { const x = grassTiles[i * 3], y = grassTiles[i * 3 + 1], k = grassTiles[i * 3 + 2]; ad.position.set(x + 0.15 + hash(x, y, 63 + k) * 0.7, hOf(S.th[y * W + x]), y + 0.15 + hash(x, y, 65 + k) * 0.7); ad.rotation.set(0, hash(x, y, 67 + k) * 6.28, 0); ad.scale.setScalar(0.8 + hash(x, y, 69 + k) * 0.9); ad.updateMatrix(); grass.setMatrixAt(i, ad.matrix); }
+  if (grass) { amb.remove(grass); grass.dispose(); } const xs = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = S.tt[y * W + x]; let n = 0; if (t === T.GRASS || t === T.PASTURE) n = 5 + ((hash(x, y, 61) * 3) | 0); else if (t === T.GRAVE) n = 4; else if (t === T.FOREST) n = 2; for (let k = 0; k < n; k++) xs.push(x, y, k); }
+  const n = grassN = xs.length / 3; grassXY = Uint8Array.from(xs); grass = new THREE.InstancedMesh(tuftG, grassMat, Math.max(1, n)); grass.count = n; grass.frustumCulled = false; grass.receiveShadow = true;
+  for (let i = 0; i < n; i++) { const x = xs[i * 3], y = xs[i * 3 + 1], k = xs[i * 3 + 2], tall = hash(x >> 2, y >> 2, 60) > 0.62 ? 1.75 : 1; ad.position.set(x + hash(x, y, 63 + k), hOf(S.th[y * W + x]), y + hash(x, y, 73 + k)); ad.rotation.set(0, hash(x, y, 83 + k) * 6.28, 0); ad.scale.setScalar((0.75 + hash(x, y, 93 + k) * 0.6) * tall); ad.updateMatrix(); grass.setMatrixAt(i, ad.matrix); }
   amb.add(grass); colorGrass();
 }
-function colorGrass() { if (!grass) return; const sf = seasonF(), n = grassTiles.length / 3; for (let i = 0; i < n; i++) { const x = grassTiles[i * 3], y = grassTiles[i * 3 + 1]; tileColor(x, y, sf, ac); ac.multiplyScalar(0.8 + hash(x, y, 71 + grassTiles[i * 3 + 2]) * 0.55); grass.setColorAt(i, ac); } if (grass.instanceColor) grass.instanceColor.needsUpdate = true; grass.visible = sf.snow < 0.55; }
+const PALE = C(0xcdbb7a);
+function colorGrass() { if (!grass) return; const sf = seasonF(); for (let i = 0; i < grassN; i++) { const x = grassXY[i * 3], y = grassXY[i * 3 + 1], k = grassXY[i * 3 + 2]; tileColor(x, y, sf, ac); if (hash(x >> 2, y >> 2, 60) > 0.62) ac.lerp(PALE, 0.4); ac.multiplyScalar(0.85 + hash(x, y, 103 + k) * 0.5); grass.setColorAt(i, ac); } if (grass.instanceColor) grass.instanceColor.needsUpdate = true; grass.visible = sf.snow < 0.55; }
 
 // птицы
 const birdG = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.13, -0.32, 0.03, -0.04, 0, 0, -0.1, 0, 0, 0.13, 0, 0, -0.1, 0.32, 0.03, -0.04], 3)); return g; })();
@@ -1464,6 +1481,7 @@ const cloud = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshBa
 
 let smokers = [], henHomes = [], waterTiles = [], keepC = [40, 28];
 function buildAmbient() {
+  closeInterior();
   const SH = { smithy: 2.5, bakery: 2.5, tavern: 3.3, townhouse: 3.1, cottage: 2.1, hut: 2.0 }, pr = { smithy: 0, bakery: 0, tavern: 0, townhouse: 1, cottage: 2, hut: 2 };
   smokers = S.blds.filter(b => SH[b.type]).sort((a, b) => pr[a.type] - pr[b.type] || hash(a.id, 1, 97) - hash(b.id, 1, 97)).slice(0, SMN / 4).map(b => ({ x: b.x + b.w / 2 + 0.45, z: b.y + b.h / 2 - 0.2, y: hOf(S.th[b.y * W + b.x]) + SH[b.type], work: pr[b.type] === 0 }));
   henHomes = S.blds.filter(b => b.type === 'cottage' && b.hh >= 0).slice(0, HENN / 2).map(b => [b.dx + 0.5, b.dy + 0.5]);
@@ -1474,7 +1492,7 @@ function buildAmbient() {
 function ambFrame(dt, time) {
   const hr = (S.t % DAY) / 60, sf = seasonF(), day = 1 - nightF, R = clamp(30 / cam.zoom, 12, 46), lf = 0.22 + 0.78 * day;
   WIND.t.value = time; const gust = clamp(0.75 + 0.55 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1), 0.25, 1.4); WIND.g.value = gust;
-  cloud.material.opacity = 0.32 * day; cloudTex.offset.x -= dt * 0.006 * gust; cloudTex.offset.y -= dt * 0.0022 * gust;
+  cloud.material.opacity = 0.2 * day; cloudTex.offset.x -= dt * 0.006 * gust; cloudTex.offset.y -= dt * 0.0022 * gust;
   // птицы: четыре стаи клином и вороны над замком
   ad.rotation.set(0, 0, 0);
   for (let i = 0; i < 30; i++) {
@@ -1511,6 +1529,81 @@ function ambFrame(dt, time) {
   const hensOut = hr > 5.6 && hr < 19.4 && season < 3;
   for (let i = 0; i < HENN; i++) { const hm = henHomes[i >> 1]; if (!hm || !hensOut) { hens.setMatrixAt(i, Z0); continue; } const t = time / 4 + i * 0.37, c = Math.floor(t), ph = t - c, k = Math.min(1, ph / 0.35), e = k * k * (3 - 2 * k), ax = hm[0] + (hash(i, c - 1, 91) - 0.5) * 2.8, az = hm[1] + (hash(i, c - 1, 92) - 0.2) * 2.2, bx = hm[0] + (hash(i, c, 91) - 0.5) * 2.8, bz = hm[1] + (hash(i, c, 92) - 0.2) * 2.2, x = ax + (bx - ax) * e, z = az + (bz - az) * e; ad.position.set(x, groundY(x, z) + (k < 1 ? Math.abs(Math.sin(time * 9 + i)) * 0.05 : Math.max(0, Math.sin(time * 6 + i * 3)) * 0.015), z); ad.rotation.set(k < 1 ? 0 : Math.max(0, Math.sin(time * 6 + i * 3)) * 0.5, Math.atan2(bx - ax, bz - az), 0); ad.scale.setScalar(0.8 + (i % 3) * 0.15); ad.updateMatrix(); hens.setMatrixAt(i, ad.matrix); }
   hens.instanceMatrix.needsUpdate = true; ad.rotation.set(0, 0, 0); ad.scale.setScalar(1);
+}
+
+// ---------- внутри домов: крыша снимается, всё можно потрогать ----------
+const IN = { cottage: [2.25, 1.75], hut: [1.9, 1.6], townhouse: [2.3, 2.1], tavern: [3.3, 3.0] };
+const IM = { floor: L(0xa07a50), rug: [L(0x9a3328), L(0x2f5580), L(0x7a5a2a)], blanket: [L(0xa8502c), L(0x3f7260), L(0xb8923c), L(0x62508a)], straw: L(0xd2b970), clay: L(0xae5c3c), bread: L(0xd09a50), pewter: L(0xa6a6a2), fur: [L(0xd9833a), L(0x3a3530), L(0xcfc8b8)], wax: L(0xf2e9cc), spot: new THREE.MeshBasicMaterial({ color: 0x17110c, transparent: true, opacity: 0.6, depthWrite: false }) };
+IM.floor.map = TX.wood;
+let inG = null, inB = -1, inS = null, inSig = '', inT = 0; const inTw = [], cleanDay = new Map(), ray = new THREE.Raycaster(), rayV = new THREE.Vector2();
+const tween = (d, fn) => inTw.push({ t: 0, d, fn });
+const cyl = (r, h, m, x, y, z, seg) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg || 8), m); c.position.set(x, y, z); c.castShadow = true; c.receiveShadow = true; return c; };
+const ball = (r, m, x, y, z, sx, sy, sz) => { const c = new THREE.Mesh(new THREE.SphereGeometry(r, 7, 5), m); c.position.set(x, y, z); c.scale.set(sx || 1, sy || 1, sz || 1); c.castShadow = true; return c; };
+function closeInterior() {
+  if (!inG) return; const g = bMeshes.get(inB); if (g) g.visible = true; inG.traverse(m => { if (m.geometry && m.geometry !== bodyG && m.geometry !== headG) m.geometry.dispose(); }); world.remove(inG); inG = null; inB = -1; inS = null; inTw.length = 0;
+}
+function openInterior(id) {
+  closeInterior(); const b = S.blds[id], dim = b && IN[b.type], g = bMeshes.get(id); if (!dim || !g) return false;
+  const [w, d] = dim, hw = w / 2, hd = d / 2, hh = S.hhs[b.hh], tav = b.type === 'tavern', day = Sim.dayOf(S); inB = id; g.visible = false; inSig = '';
+  inG = new THREE.Group(); inG.position.copy(g.position); inG.rotation.copy(g.rotation); world.add(inG);
+  const st = inS = { fire: null, glow: null, light: null, stoke: 0, lit: true, candles: [], cat: null, figs: new THREE.Group(), beds: [], seats: [], spots: 0 }; inG.add(st.figs);
+  const add = (o, hit) => { if (hit) o.traverse(m => { m.userData.hit = hit; }); inG.add(o); return o; }, grp = (...ms) => { const q = new THREE.Group(); for (const m of ms) q.add(m); return q; };
+  const wallM = b.type === 'hut' ? M.wood : tav ? M.daub : M.plaster, wh = 0.42, t = 0.09;
+  add(box(w, 0.06, d, IM.floor, 0, 0.03, 0)); add(box(w, wh, t, wallM, 0, wh / 2, -hd + t / 2)); add(box(t, wh, d, wallM, -hw + t / 2, wh / 2, 0)); add(box(t, wh, d, wallM, hw - t / 2, wh / 2, 0));
+  add(box(hw - 0.25, wh, t, wallM, -(hw + 0.25) / 2, wh / 2, hd - t / 2)); add(box(hw - 0.25, wh, t, wallM, (hw + 0.25) / 2, wh / 2, hd - t / 2));
+  // очаг
+  const hx = -hw + 0.42, hz = -hd + 0.34, fire = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 6), M.fire); fire.position.set(hx, 0.3, hz + 0.02);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); glow.position.set(hx, 0.36, hz + 0.02);
+  const light = new THREE.PointLight(0xff9448, 4, tav ? 7 : 5, 1.5); light.position.set(hx + 0.1, 0.75, hz + 0.25); st.fire = fire; st.glow = glow; st.light = light;
+  add(grp(box(0.56, 0.12, 0.44, M.stoneD, hx, 0.12, hz), box(0.56, 0.62, 0.1, M.stone, hx, 0.37, hz - 0.2), box(0.1, 0.4, 0.4, M.stone, hx - 0.24, 0.3, hz), box(0.26, 0.06, 0.07, M.timber, hx, 0.2, hz + 0.04), box(0.07, 0.06, 0.24, M.timber, hx + 0.03, 0.22, hz), cyl(0.085, 0.1, M.iron, hx + 0.02, 0.5, hz + 0.02), fire, glow), () => { st.stoke = 1; st.lit = true; toast('Подбросили полено. Огонь разгорелся, по стенам пошли тёплые тени.'); }); inG.add(light);
+  add(grp(box(0.3, 0.1, 0.1, M.timber, hx + 0.52, 0.11, hz - 0.14), box(0.3, 0.1, 0.1, M.woodD, hx + 0.52, 0.11, hz - 0.03), box(0.26, 0.1, 0.1, M.timber, hx + 0.52, 0.2, hz - 0.08)), () => toast('Поленница. Дрова берёзовые, сухие — на неделю хватит.'));
+  // стол, лавка, еда, свеча
+  const table = (x, z, i) => {
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.06, 5), M.fire); fl.position.set(x + 0.19, 0.44, z - 0.06); const cl = new THREE.PointLight(0xffc070, 0.9, 2.4, 1.6); cl.position.set(x + 0.19, 0.55, z - 0.06); inG.add(cl); const c = { fl, cl, on: true }; st.candles.push(c);
+    add(grp(box(0.6, 0.04, 0.38, M.wood, x, 0.32, z), box(0.07, 0.28, 0.3, M.woodD, x - 0.22, 0.17, z), box(0.07, 0.28, 0.3, M.woodD, x + 0.22, 0.17, z), ball(0.07, IM.bread, x - 0.14, 0.37, z + 0.04, 1.3, 0.7, 1), cyl(0.045, 0.03, IM.clay, x + 0.02, 0.355, z + 0.09), cyl(0.045, 0.03, IM.clay, x - 0.02, 0.355, z - 0.1), cyl(0.03, 0.07, IM.pewter, x + 0.1, 0.375, z + 0.02)), () => toast(tav ? 'Стол липкий от эля. Кружки, миски с похлёбкой и чей-то забытый нож.' : 'На столе каравай, две миски ячменной похлёбки и кружка. Тут едят всей семьёй.'));
+    add(grp(cyl(0.016, 0.07, IM.wax, x + 0.19, 0.375, z - 0.06, 6), fl), () => { c.on = !c.on; toast(c.on ? 'Свеча зажжена.' : 'Свечу задули. Пахнет воском.'); });
+    add(box(0.56, 0.14, 0.13, M.woodD, x, 0.1, z + 0.3), () => toast('Лавка. Отполирована до блеска тремя поколениями.')); st.seats.push([x - 0.15, z + 0.3], [x + 0.15, z + 0.3], [x, z - 0.32]);
+  };
+  // кровать
+  const bed = (x, z, i) => { const bl = box(0.5, 0.05, 0.36, IM.blanket[(id + i) % 4], x + 0.14, 0.235, z); add(grp(box(0.88, 0.14, 0.4, M.woodD, x, 0.1, z), box(0.82, 0.06, 0.34, IM.straw, x, 0.19, z), bl, box(0.16, 0.06, 0.26, IM.wax, x - 0.32, 0.24, z)), () => { const sl = S.agents.filter(a => a.alive && a.inside && a.bld === id && (a.act === 'sleep' || a.act === 'infant')).slice(i * 2, i * 2 + 2); tween(0.5, k => { bl.position.y = 0.235 + Math.sin(k * Math.PI) * 0.05; }); toast(sl.length ? 'Тсс. Здесь ' + (sl.length > 1 ? 'спят ' : 'спит ') + sl.map(a => a.name).join(' и ') + '.' : 'Постель пуста. Солома свежая, одеяло шерстяное, колется.'); }); st.beds.push([x, z]); };
+  const chest = (x, z) => { const lid = new THREE.Group(); lid.position.set(x, 0.22, z - 0.12); lid.add(box(0.38, 0.05, 0.26, M.wood, 0, 0.025, 0.12)); let open = false; const gold = grp(box(0.07, 0.02, 0.07, M.gold, x - 0.06, 0.2, z), box(0.07, 0.02, 0.07, M.gold, x + 0.05, 0.2, z + 0.03)); gold.visible = false; add(gold); add(grp(box(0.36, 0.18, 0.24, M.woodD, x, 0.12, z), box(0.38, 0.03, 0.05, M.iron, x, 0.15, z + 0.12), lid), () => { open = !open; const a = lid.rotation.x, to = open ? -1.15 : 0; tween(0.35, k => { lid.rotation.x = a + (to - a) * k; }); gold.visible = open && hh && hh.coins >= 1; toast(open ? (hh ? 'В сундуке ' + Math.round(hh.coins) + ' ' + Sim.plural(Math.round(hh.coins), 'монета', 'монеты', 'монет') + ', праздничная рубаха и материн гребень.' : 'В сундуке пусто, только сухая лаванда.') : 'Сундук закрыт.'); }); };
+  const stores = (x, z) => add(grp(cyl(0.14, 0.32, M.wood, x, 0.22, z, 9), cyl(0.145, 0.03, M.iron, x, 0.3, z, 9), cyl(0.145, 0.03, M.iron, x, 0.14, z, 9), ball(0.13, IM.straw, x + 0.3, 0.16, z, 1, 0.9, 0.9), ball(0.11, IM.straw, x + 0.5, 0.14, z + 0.03, 1, 0.9, 0.9)), () => toast(tav ? 'Бочки с элем. Хозяин нальёт кружку за монету.' : hh ? 'Бочка солонины и мешки с зерном: припасов ' + Math.round(hh.food) + ' мер на ' + hh.members.length + ' ' + Sim.plural(hh.members.length, 'едока', 'едоков', 'едоков') + '.' : 'Бочка пуста, в мешках труха.'));
+  const shelf = (x, z) => add(grp(box(0.5, 0.03, 0.12, M.wood, x, 0.44, z), cyl(0.045, 0.09, IM.clay, x - 0.16, 0.5, z), cyl(0.04, 0.07, IM.clay, x, 0.49, z), cyl(0.05, 0.06, IM.pewter, x + 0.16, 0.485, z)), () => toast('На полке горшок мёда, соль в туеске и сушёные яблоки на зиму.'));
+  // коврик, метла, кот, пятна
+  add(box(0.75, 0.014, 0.46, IM.rug[id % 3], tav ? 0 : -0.1, 0.067, tav ? 0.9 : 0.42), () => toast('Домотканый коврик. Ногам тепло.'));
+  const broom = new THREE.Group(); broom.position.set(hw - 0.2, 0.07, hd - 0.22); broom.rotation.z = 0.22; broom.add(box(0.03, 0.62, 0.03, M.wood, 0, 0.36, 0), box(0.12, 0.14, 0.05, IM.straw, 0, 0.07, 0));
+  const spots = []; const cleaned = () => cleanDay.get(id) === day; const wipe = sp => { if (!sp.visible) return; const s0 = sp.scale.x; tween(0.4, k => { sp.scale.setScalar(s0 * (1 - k)); if (k >= 1) sp.visible = false; }); st.spots--; if (st.spots <= 0) { cleanDay.set(id, day); toast('Пол чист. В доме стало уютнее.'); } };
+  if (!cleaned()) for (let i = 0; i < (tav ? 8 : 5); i++) { const sp = new THREE.Mesh(new THREE.CircleGeometry(0.07 + hash(id, i, 31) * 0.07, 9), IM.spot); sp.rotation.x = -Math.PI / 2; sp.position.set((hash(id, i, 32) - 0.5) * (w - 0.9), 0.066 + i * 0.001, (hash(id, i, 33) - 0.35) * (d - 0.9)); add(sp, () => wipe(sp)); spots.push(sp); st.spots++; }
+  add(broom, () => { const r0 = broom.rotation.z; tween(0.9, k => { broom.rotation.z = r0 + Math.sin(k * Math.PI * 4) * 0.35; }); if (st.spots > 0) { spots.forEach(wipe); } else toast('Метла из берёзовых прутьев. Мести уже нечего.'); });
+  if (hash(id, 3, 34) < 0.7 || tav) { const f = IM.fur[id % 3], cx = hx + 0.5, cz = hz + 0.42, cat = grp(ball(0.075, f, 0, 0.05, 0, 1.3, 0.8, 1), ball(0.05, f, 0.09, 0.07, 0.03), ball(0.03, f, -0.1, 0.03, 0.04, 1.6, 0.6, 0.6)); const e1 = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.035, 4), f), e2 = e1.clone(); e1.position.set(0.1, 0.125, 0.01); e2.position.set(0.1, 0.125, 0.055); cat.add(e1, e2); cat.position.set(cx, 0.06, cz); st.cat = cat; add(cat, () => { tween(0.45, k => { cat.position.y = 0.06 + Math.sin(k * Math.PI) * 0.14; }); toast(['Кот приоткрыл один глаз и замурчал.', 'Кот потянулся, зевнул и лёг обратно к теплу.', 'Мрр. Кот подставил ухо.'][(Math.random() * 3) | 0]); }); }
+  if (tav) { table(-0.2, 0.1, 0); table(0.95, 0.75, 1); table(0.95, -0.55, 2); add(box(1.3, 0.34, 0.24, M.wood, 0.55, 0.2, -hd + 0.62), () => toast('Стойка. За ней хозяин знает все слухи королевства.')); stores(-0.1, -hd + 0.28); stores(0.75, -hd + 0.28); chest(-hw + 0.32, hd - 0.3); st.seats.push([0.3, -hd + 0.95], [0.8, -hd + 0.95]); }
+  else { const nb = clamp(Math.ceil((hh ? hh.members.length : 1) / 2), 1, d > 2 ? 4 : 3); for (let i = 0; i < nb; i++) bed(hw - 0.56, -hd + 0.32 + i * 0.44, i); table(-0.12, 0.12, 0); chest(-hw + 0.32, hd - 0.3); stores(-0.12, -hd + 0.28); shelf(hx + 0.2, -hd + 0.1); st.seats.push([hx + 0.2, hz + 0.5], [hx + 0.75, hz + 0.2]); }
+  cam.x = b.x + b.w / 2; cam.z = b.y + b.h / 2; cam.follow = -1; cam.zoom = Math.max(cam.zoom, tav ? 5.5 : 7.5); return true;
+}
+function interiorFigures() {
+  const st = inS, list = S.agents.filter(a => a.alive && a.inside && a.bld === inB).slice(0, 12), sig = list.map(a => a.id + a.act).join(','); if (sig === inSig) return; inSig = sig;
+  while (st.figs.children.length) st.figs.remove(st.figs.children[0]); let nb = 0, ns = 0;
+  for (const a of list) {
+    const lie = (a.act === 'sleep' || a.act === 'infant') && st.beds.length, f = new THREE.Group(), sc = (a.age < 15 ? 0.5 + a.age * 0.03 : a.sex === 'f' ? 0.94 : 1) * 0.92;
+    const bm = new THREE.MeshLambertMaterial({ flatShading: true }), hm = new THREE.MeshLambertMaterial({ flatShading: true }); if (a._s >= 0 && bodies.instanceColor) { bodies.getColorAt(a._s, bm.color); heads.getColorAt(a._s, hm.color); }
+    const b1 = new THREE.Mesh(bodyG, bm), h1 = new THREE.Mesh(headG, hm); b1.castShadow = h1.castShadow = true; f.add(b1, h1); f.scale.setScalar(sc); f.traverse(m => { m.userData.hit = () => select(a.id); });
+    if (lie) { const bd = st.beds[(nb >> 1) % st.beds.length]; f.rotation.z = Math.PI / 2; f.position.set(bd[0] + 0.3, 0.33, bd[1] + ((nb & 1) ? 0.09 : -0.09)); nb++; }
+    else { const p = st.seats[ns % st.seats.length]; f.position.set(p[0] + (ns >= st.seats.length ? 0.12 : 0), 0.06, p[1]); f.rotation.y = hash(a.id, 1, 36) * 6.28; ns++; }
+    st.figs.add(f);
+  }
+}
+function interiorClick(cx, cy) {
+  if (!inG) return false; rayV.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(rayV, camera); const hits = ray.intersectObjects(inG.children, true);
+  for (const h of hits) { if (h.object.userData.hit) { h.object.userData.hit(); return true; } if (h.object.isMesh) return true; } return false;
+}
+function interiorFrame(dt, time) {
+  if (!inG) return; const st = inS; if (!S.blds[inB] || !bMeshes.get(inB)) return closeInterior();
+  for (let i = inTw.length - 1; i >= 0; i--) { const w = inTw[i]; w.t += dt; const k = Math.min(1, w.t / w.d); w.fn(k); if (k >= 1) inTw.splice(i, 1); }
+  inT -= dt; if (inT <= 0) { inT = 0.5; interiorFigures(); }
+  st.stoke = Math.max(0, st.stoke - dt * 0.12); const fl = 0.85 + Math.sin(time * 12) * 0.08 + Math.sin(time * 27) * 0.07, pw = 1 + st.stoke * 1.6;
+  st.fire.scale.set(pw * (0.9 + fl * 0.15), pw * fl, pw * (0.9 + fl * 0.15)); st.glow.scale.setScalar(0.9 * pw * fl); st.light.intensity = (2.2 + nightF * 3.2) * pw * fl;
+  for (const c of st.candles) { c.fl.visible = c.on; c.cl.intensity = c.on ? (0.4 + nightF * 1.1) * (0.9 + Math.sin(time * 17 + c.cl.position.x * 9) * 0.1) : 0; }
+  if (st.cat) st.cat.scale.y = 1 + Math.sin(time * 1.6) * 0.06;
 }
 
 // ---------- жители ----------
@@ -1597,16 +1690,16 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sx: e.clientX, sy: e.clientY }); dragMoved = ptrs.size > 1 ? 99 : 0; pinch = null; cv.classList.add('drag'); });
 cv.addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { cam.zoom = clamp(cam.zoom * d / pinch.d, 0.3, 5); let da = an - pinch.an; if (da > 3) da -= 6.283; if (da < -3) da += 6.283; cam.yaw -= da; } pinch = { d, an }; dragMoved = 99; return; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { cam.zoom = clamp(cam.zoom * d / pinch.d, 0.3, 9); let da = an - pinch.an; if (da > 3) da -= 6.283; if (da < -3) da += 6.283; cam.yaw -= da; } pinch = { d, an }; dragMoved = 99; return; }
   dragMoved += Math.abs(dx) + Math.abs(dy); if (dragMoved < 5) return;
   if (p.b === 2 || e.shiftKey) cam.yaw -= dx * 0.006; else pan(dx, dy);
 });
 const endPtr = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); pinch = null; if (!ptrs.size) cv.classList.remove('drag'); if (p && dragMoved < 5 && e.type === 'pointerup' && p.b === 0) click(e.clientX, e.clientY, e.ctrlKey || e.altKey || e.metaKey); };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
-cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 5); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 9); }, { passive: false });
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { select(-1); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
-function keyCam(dt) { const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 5); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 5); }
+function keyCam(dt) { const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
 const ro = new THREE.Vector3(), rd = new THREE.Vector3();
 function groundHit(cx, cy) {
   ro.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1, -1).unproject(camera); camera.getWorldDirection(rd);
@@ -1614,11 +1707,13 @@ function groundHit(cx, cy) {
   return null;
 }
 function click(cx, cy, e2) {
+  if (interiorClick(cx, cy)) return;
   let best = -1, bd = clamp(16 * cam.zoom, 12, 44);
   for (const a of S.agents) { if (!a.alive || a.inside || a.away || RX[a.id] === undefined) continue; const [x, y] = toScreen(RX[a.id], RY[a.id] + 0.4, RZ[a.id]); const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = a.id; } }
   const me = S.agents[S.player];
   if (best >= 0 && (e2 || !(me && best !== me.id))) { select(best); return; }
   const g = groundHit(cx, cy);
+  if (e2 && g && g.build) { const b = S.blds.find(q => g.tx >= q.x && g.tx < q.x + q.w && g.ty >= q.y && g.ty < q.y + q.h); if (b) { selectB(b.id); return; } }
   if (me && me.alive) { if (best >= 0) { const o = S.agents[best]; doCmd('move', Math.floor(o.x), Math.floor(o.y)); toast('Идёте к: ' + Sim.full(o) + '. Подойдя, нажмите «Заговорить».'); return; } if (g) { const m = doCmd('move', g.tx, g.ty); if (m) toast(m); } return; }
   if (g && g.build) { const b = S.blds.find(q => g.tx >= q.x && g.tx < q.x + q.w && g.ty >= q.y && g.ty < q.y + q.h); if (b) { selectB(b.id); return; } }
   select(-1);
@@ -1678,7 +1773,7 @@ function netMsg(ev) {
   else if (m.t === 'init') netInit(m);
   else if (!S) return;
   else if (m.t === 'card') { const a = S.agents[m.a.id]; if (a) Object.assign(a, m.a); }
-  else if (m.t === 'you') { S.player = m.id; netAuto = false; heroUI(); focusMe(true); toast('Вы — ' + Sim.full(S.agents[m.id]) + '. Клик по земле — идти, кнопки внизу — жить. Ctrl+клик по жителю — узнать о нём.', 8); document.querySelector('#tabs button[data-pane="chron"]').click(); }
+  else if (m.t === 'you') { S.player = m.id; netAuto = false; heroUI(); focusMe(true); toast('Вы — ' + Sim.full(S.agents[m.id]) + '. Клик по земле — идти, кнопки внизу — жить. Ctrl+клик по жителю или дому — узнать о нём и заглянуть внутрь.', 9); document.querySelector('#tabs button[data-pane="chron"]').click(); }
   else if (m.t === 'msg') toast(m.text, m.sec || 5);
   else if (m.t === 'auto') { netAuto = !!m.on; drawPlay(); }
   else if (m.t === 'dead') { S.player = -1; heroUI(); toast(m.text, 10); }
@@ -1735,8 +1830,8 @@ function drawFolk() {
 $('#folkQ').addEventListener('input', drawFolk);
 $('#folkList').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) select(+b.dataset.id, true); });
 
-function select(id, fly) { sel.agent = id; sel.bld = -1; cardKey = ''; if (ONLINE) netSend({ t: 'watch', id }); if (id < 0) { cam.follow = -1; $('#card').classList.remove('on'); return; } const a = S.agents[id]; if (fly && a) { if (a.alive && !a.away) { cam.x = a.x; cam.z = a.y; cam.follow = id; if (cam.zoom < 1.6) cam.zoom = 1.9; } } drawCard(); }
-function selectB(id) { if (ONLINE) netSend({ t: 'watch', id: -1 }); sel.bld = id; sel.agent = -1; cam.follow = -1; cardKey = ''; drawCard(); }
+function select(id, fly) { sel.agent = id; sel.bld = -1; cardKey = ''; if (ONLINE) netSend({ t: 'watch', id }); if (id < 0) { cam.follow = -1; $('#card').classList.remove('on'); closeInterior(); return; } const a = S.agents[id]; if (fly && a) { if (a.alive && !a.away) { cam.x = a.x; cam.z = a.y; cam.follow = id; if (cam.zoom < 1.6) cam.zoom = 1.9; } } drawCard(); }
+function selectB(id) { if (ONLINE) netSend({ t: 'watch', id: -1 }); sel.bld = id; sel.agent = -1; cam.follow = -1; cardKey = ''; drawCard(); if (openInterior(id)) toast('Крыша снята. Трогайте всё: очаг, сундук, постели, кота. Пятна на полу оттираются кликом.', 6); }
 const link = a => a ? '<a data-go="' + a.id + '"' + (a.alive ? '' : ' class="dead"') + '>' + esc(a.name) + (a.alive ? '' : ' †') + '</a>' : '';
 const need = (name, v) => '<div class="need ' + (v < 25 ? 'low' : v < 50 ? 'mid' : '') + '"><span>' + name + '</span><i><b style="width:' + Math.round(v) + '%"></b></i><span>' + Math.round(v) + '</span></div>';
 let cardKey = '';

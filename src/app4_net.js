@@ -46,7 +46,7 @@ function netMsg(ev) {
   else if (m.t === 'init') netInit(m);
   else if (!S) return;
   else if (m.t === 'card') { const a = S.agents[m.a.id]; if (a) Object.assign(a, m.a); }
-  else if (m.t === 'you') { S.player = m.id; netAuto = false; heroUI(); focusMe(true); toast('Вы — ' + Sim.full(S.agents[m.id]) + '. Клик по земле — идти, кнопки внизу — жить. Ctrl+клик по жителю — узнать о нём.', 8); document.querySelector('#tabs button[data-pane="chron"]').click(); }
+  else if (m.t === 'you') { S.player = m.id; netAuto = false; heroUI(); focusMe(true); toast('Вы — ' + Sim.full(S.agents[m.id]) + '. Клик по земле — идти, кнопки внизу — жить. Ctrl+клик по жителю или дому — узнать о нём и заглянуть внутрь.', 9); document.querySelector('#tabs button[data-pane="chron"]').click(); }
   else if (m.t === 'msg') toast(m.text, m.sec || 5);
   else if (m.t === 'auto') { netAuto = !!m.on; drawPlay(); }
   else if (m.t === 'dead') { S.player = -1; heroUI(); toast(m.text, 10); }

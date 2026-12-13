@@ -10,18 +10,35 @@ const ad = new THREE.Object3D(), ac = new THREE.Color(), Z0 = new THREE.Matrix4(
 const imesh = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.castShadow = !!shadow; for (let i = 0; i < n; i++) m.setMatrixAt(i, Z0); amb.add(m); return m; };
 const softTex = (stops) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const s of stops) gr.addColorStop(s[0], s[1]); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 
-// трава
-let grass = null, grassTiles = [];
-const tuftG = (() => { const p = [], nr = []; for (let k = 0; k < 3; k++) { const a = k * 2.1, c = Math.cos(a), s = Math.sin(a), h = 0.26 + k * 0.05, l = 0.07; p.push(-0.035 * c, 0, -0.035 * s, 0.035 * c, 0, 0.035 * s, l * s, h, -l * c); for (let j = 0; j < 3; j++) nr.push(0, 1, 0); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); return g; })();
-const grassMat = windMat(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 1.6);
+// трава: плотные поля, по которым ветер гонит волны света
+let grass = null, grassN = 0, grassXY = null;
+const tuftG = (() => { const p = [], nr = []; for (let k = 0; k < 4; k++) { const a = k * 1.7 + 0.4, c = Math.cos(a), s = Math.sin(a), h = 0.3 + (k % 3) * 0.07, l = 0.05 + k * 0.012, ox = c * 0.05 * k, oz = s * 0.05 * k; p.push(ox - 0.03 * c, 0, oz - 0.03 * s, ox + 0.03 * c, 0, oz + 0.03 * s, ox + l * s, h, oz - l * c); for (let j = 0; j < 3; j++) nr.push(0, 1, 0); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3)); return g; })();
+const grassMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+grassMat.onBeforeCompile = sh => {
+  sh.uniforms.uT = WIND.t; sh.uniforms.uG = WIND.g;
+  sh.vertexShader = 'uniform float uT;\nuniform float uG;\nvarying float vWave;\nvarying float vH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+vH = clamp(transformed.y / 0.36, 0.0, 1.0); vWave = 0.0;
+#ifdef USE_INSTANCING
+vec2 gp = instanceMatrix[3].xz; float gd = dot(gp, vec2(${WX.toFixed(2)}, ${WZ.toFixed(2)}));
+float band = sin(gd * 0.33 - uT * 1.5) * 0.5 + 0.5; band = band * band;
+float rip = sin(gd * 1.3 - uT * 3.1 + gp.y * 0.7) * 0.5 + 0.5;
+float flut = sin(uT * 6.0 + gp.x * 3.1 + gp.y * 2.3) * 0.12;
+float bend = (0.12 + band * 0.95 + rip * 0.3 + flut) * uG; vWave = band * 0.75 + rip * 0.25;
+float gs = dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+vec3 wo = vec3(${WX.toFixed(2)}, 0.0, ${WZ.toFixed(2)}) * bend * 0.85 * transformed.y * transformed.y; wo.y = -bend * bend * 0.3 * transformed.y * transformed.y;
+transformed += transpose(mat3(instanceMatrix)) * wo / gs * sqrt(gs);
+#endif`);
+  sh.fragmentShader = 'varying float vWave;\nvarying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.15, vH) * (1.0 + vWave * vH * 0.9);');
+};
 function buildGrass() {
-  if (grass) { amb.remove(grass); grass.dispose(); } grassTiles = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = S.tt[y * W + x]; if (t !== T.GRASS && t !== T.PASTURE && t !== T.GRAVE) continue; const n = hash(x, y, 61) < 0.55 ? (hash(x, y, 62) < 0.45 ? 2 : 1) : 0; for (let k = 0; k < n; k++) grassTiles.push(x, y, k); }
-  const n = grassTiles.length / 3; grass = new THREE.InstancedMesh(tuftG, grassMat, Math.max(1, n)); grass.count = n; grass.frustumCulled = false; grass.receiveShadow = true; ad.scale.setScalar(1);
-  for (let i = 0; i < n; i++) { const x = grassTiles[i * 3], y = grassTiles[i * 3 + 1], k = grassTiles[i * 3 + 2]; ad.position.set(x + 0.15 + hash(x, y, 63 + k) * 0.7, hOf(S.th[y * W + x]), y + 0.15 + hash(x, y, 65 + k) * 0.7); ad.rotation.set(0, hash(x, y, 67 + k) * 6.28, 0); ad.scale.setScalar(0.8 + hash(x, y, 69 + k) * 0.9); ad.updateMatrix(); grass.setMatrixAt(i, ad.matrix); }
+  if (grass) { amb.remove(grass); grass.dispose(); } const xs = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = S.tt[y * W + x]; let n = 0; if (t === T.GRASS || t === T.PASTURE) n = 5 + ((hash(x, y, 61) * 3) | 0); else if (t === T.GRAVE) n = 4; else if (t === T.FOREST) n = 2; for (let k = 0; k < n; k++) xs.push(x, y, k); }
+  const n = grassN = xs.length / 3; grassXY = Uint8Array.from(xs); grass = new THREE.InstancedMesh(tuftG, grassMat, Math.max(1, n)); grass.count = n; grass.frustumCulled = false; grass.receiveShadow = true;
+  for (let i = 0; i < n; i++) { const x = xs[i * 3], y = xs[i * 3 + 1], k = xs[i * 3 + 2], tall = hash(x >> 2, y >> 2, 60) > 0.62 ? 1.75 : 1; ad.position.set(x + hash(x, y, 63 + k), hOf(S.th[y * W + x]), y + hash(x, y, 73 + k)); ad.rotation.set(0, hash(x, y, 83 + k) * 6.28, 0); ad.scale.setScalar((0.75 + hash(x, y, 93 + k) * 0.6) * tall); ad.updateMatrix(); grass.setMatrixAt(i, ad.matrix); }
   amb.add(grass); colorGrass();
 }
-function colorGrass() { if (!grass) return; const sf = seasonF(), n = grassTiles.length / 3; for (let i = 0; i < n; i++) { const x = grassTiles[i * 3], y = grassTiles[i * 3 + 1]; tileColor(x, y, sf, ac); ac.multiplyScalar(0.8 + hash(x, y, 71 + grassTiles[i * 3 + 2]) * 0.55); grass.setColorAt(i, ac); } if (grass.instanceColor) grass.instanceColor.needsUpdate = true; grass.visible = sf.snow < 0.55; }
+const PALE = C(0xcdbb7a);
+function colorGrass() { if (!grass) return; const sf = seasonF(); for (let i = 0; i < grassN; i++) { const x = grassXY[i * 3], y = grassXY[i * 3 + 1], k = grassXY[i * 3 + 2]; tileColor(x, y, sf, ac); if (hash(x >> 2, y >> 2, 60) > 0.62) ac.lerp(PALE, 0.4); ac.multiplyScalar(0.85 + hash(x, y, 103 + k) * 0.5); grass.setColorAt(i, ac); } if (grass.instanceColor) grass.instanceColor.needsUpdate = true; grass.visible = sf.snow < 0.55; }
 
 // птицы
 const birdG = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.13, -0.32, 0.03, -0.04, 0, 0, -0.1, 0, 0, 0.13, 0, 0, -0.1, 0.32, 0.03, -0.04], 3)); return g; })();
@@ -44,6 +61,7 @@ const cloud = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshBa
 
 let smokers = [], henHomes = [], waterTiles = [], keepC = [40, 28];
 function buildAmbient() {
+  closeInterior();
   const SH = { smithy: 2.5, bakery: 2.5, tavern: 3.3, townhouse: 3.1, cottage: 2.1, hut: 2.0 }, pr = { smithy: 0, bakery: 0, tavern: 0, townhouse: 1, cottage: 2, hut: 2 };
   smokers = S.blds.filter(b => SH[b.type]).sort((a, b) => pr[a.type] - pr[b.type] || hash(a.id, 1, 97) - hash(b.id, 1, 97)).slice(0, SMN / 4).map(b => ({ x: b.x + b.w / 2 + 0.45, z: b.y + b.h / 2 - 0.2, y: hOf(S.th[b.y * W + b.x]) + SH[b.type], work: pr[b.type] === 0 }));
   henHomes = S.blds.filter(b => b.type === 'cottage' && b.hh >= 0).slice(0, HENN / 2).map(b => [b.dx + 0.5, b.dy + 0.5]);
@@ -54,7 +72,7 @@ function buildAmbient() {
 function ambFrame(dt, time) {
   const hr = (S.t % DAY) / 60, sf = seasonF(), day = 1 - nightF, R = clamp(30 / cam.zoom, 12, 46), lf = 0.22 + 0.78 * day;
   WIND.t.value = time; const gust = clamp(0.75 + 0.55 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1), 0.25, 1.4); WIND.g.value = gust;
-  cloud.material.opacity = 0.32 * day; cloudTex.offset.x -= dt * 0.006 * gust; cloudTex.offset.y -= dt * 0.0022 * gust;
+  cloud.material.opacity = 0.2 * day; cloudTex.offset.x -= dt * 0.006 * gust; cloudTex.offset.y -= dt * 0.0022 * gust;
   // птицы: четыре стаи клином и вороны над замком
   ad.rotation.set(0, 0, 0);
   for (let i = 0; i < 30; i++) {

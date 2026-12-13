@@ -49,7 +49,7 @@ function buildTorches() {
   buildAmbient();
 }
 function gothFrame(dt, time) {
-  ambFrame(dt, time);
+  ambFrame(dt, time); interiorFrame(dt, time);
   const d = 320; scene.fog.color.copy(scene.background); scene.fog.near = d - 12 / cam.zoom; scene.fog.far = d + 66 / cam.zoom;
   const me = S.agents[S.player]; let hx = cam.x, hz = cam.z, mine = false;
   if (me && me.alive && !me.away && !me.inside && RX[me.id] !== undefined) { hx = RX[me.id]; hz = RZ[me.id]; mine = true; }

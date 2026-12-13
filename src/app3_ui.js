@@ -30,8 +30,8 @@ function drawFolk() {
 $('#folkQ').addEventListener('input', drawFolk);
 $('#folkList').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) select(+b.dataset.id, true); });
 
-function select(id, fly) { sel.agent = id; sel.bld = -1; cardKey = ''; if (ONLINE) netSend({ t: 'watch', id }); if (id < 0) { cam.follow = -1; $('#card').classList.remove('on'); return; } const a = S.agents[id]; if (fly && a) { if (a.alive && !a.away) { cam.x = a.x; cam.z = a.y; cam.follow = id; if (cam.zoom < 1.6) cam.zoom = 1.9; } } drawCard(); }
-function selectB(id) { if (ONLINE) netSend({ t: 'watch', id: -1 }); sel.bld = id; sel.agent = -1; cam.follow = -1; cardKey = ''; drawCard(); }
+function select(id, fly) { sel.agent = id; sel.bld = -1; cardKey = ''; if (ONLINE) netSend({ t: 'watch', id }); if (id < 0) { cam.follow = -1; $('#card').classList.remove('on'); closeInterior(); return; } const a = S.agents[id]; if (fly && a) { if (a.alive && !a.away) { cam.x = a.x; cam.z = a.y; cam.follow = id; if (cam.zoom < 1.6) cam.zoom = 1.9; } } drawCard(); }
+function selectB(id) { if (ONLINE) netSend({ t: 'watch', id: -1 }); sel.bld = id; sel.agent = -1; cam.follow = -1; cardKey = ''; drawCard(); if (openInterior(id)) toast('Крыша снята. Трогайте всё: очаг, сундук, постели, кота. Пятна на полу оттираются кликом.', 6); }
 const link = a => a ? '<a data-go="' + a.id + '"' + (a.alive ? '' : ' class="dead"') + '>' + esc(a.name) + (a.alive ? '' : ' †') + '</a>' : '';
 const need = (name, v) => '<div class="need ' + (v < 25 ? 'low' : v < 50 ? 'mid' : '') + '"><span>' + name + '</span><i><b style="width:' + Math.round(v) + '%"></b></i><span>' + Math.round(v) + '</span></div>';
 let cardKey = '';

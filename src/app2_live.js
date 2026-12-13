@@ -83,16 +83,16 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sx: e.clientX, sy: e.clientY }); dragMoved = ptrs.size > 1 ? 99 : 0; pinch = null; cv.classList.add('drag'); });
 cv.addEventListener('pointermove', e => {
   const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { cam.zoom = clamp(cam.zoom * d / pinch.d, 0.3, 5); let da = an - pinch.an; if (da > 3) da -= 6.283; if (da < -3) da += 6.283; cam.yaw -= da; } pinch = { d, an }; dragMoved = 99; return; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { cam.zoom = clamp(cam.zoom * d / pinch.d, 0.3, 9); let da = an - pinch.an; if (da > 3) da -= 6.283; if (da < -3) da += 6.283; cam.yaw -= da; } pinch = { d, an }; dragMoved = 99; return; }
   dragMoved += Math.abs(dx) + Math.abs(dy); if (dragMoved < 5) return;
   if (p.b === 2 || e.shiftKey) cam.yaw -= dx * 0.006; else pan(dx, dy);
 });
 const endPtr = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); pinch = null; if (!ptrs.size) cv.classList.remove('drag'); if (p && dragMoved < 5 && e.type === 'pointerup' && p.b === 0) click(e.clientX, e.clientY, e.ctrlKey || e.altKey || e.metaKey); };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
-cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 5); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 9); }, { passive: false });
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { select(-1); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
-function keyCam(dt) { const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 5); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 5); }
+function keyCam(dt) { const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
 const ro = new THREE.Vector3(), rd = new THREE.Vector3();
 function groundHit(cx, cy) {
   ro.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1, -1).unproject(camera); camera.getWorldDirection(rd);
@@ -100,11 +100,13 @@ function groundHit(cx, cy) {
   return null;
 }
 function click(cx, cy, e2) {
+  if (interiorClick(cx, cy)) return;
   let best = -1, bd = clamp(16 * cam.zoom, 12, 44);
   for (const a of S.agents) { if (!a.alive || a.inside || a.away || RX[a.id] === undefined) continue; const [x, y] = toScreen(RX[a.id], RY[a.id] + 0.4, RZ[a.id]); const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = a.id; } }
   const me = S.agents[S.player];
   if (best >= 0 && (e2 || !(me && best !== me.id))) { select(best); return; }
   const g = groundHit(cx, cy);
+  if (e2 && g && g.build) { const b = S.blds.find(q => g.tx >= q.x && g.tx < q.x + q.w && g.ty >= q.y && g.ty < q.y + q.h); if (b) { selectB(b.id); return; } }
   if (me && me.alive) { if (best >= 0) { const o = S.agents[best]; doCmd('move', Math.floor(o.x), Math.floor(o.y)); toast('Идёте к: ' + Sim.full(o) + '. Подойдя, нажмите «Заговорить».'); return; } if (g) { const m = doCmd('move', g.tx, g.ty); if (m) toast(m); } return; }
   if (g && g.build) { const b = S.blds.find(q => g.tx >= q.x && g.tx < q.x + q.w && g.ty >= q.y && g.ty < q.y + q.h); if (b) { selectB(b.id); return; } }
   select(-1);
