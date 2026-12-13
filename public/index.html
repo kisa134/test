@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Элдмир — общий живой мир</title>
+<meta name="description" content="Элдмир — общий живой средневековый мир в браузере: создайте своего жителя и живите рядом с другими игроками и двумя сотнями жителей со своей волей.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* План: 3D-мир на весь экран; поверх — листы пергамента с чернилами, киноварью и лазурью, как поля рукописи. Одна тема, намеренно. */
+:root{--vellum:#ece2c6;--vellum-deep:#dfd2ac;--ink:#2b2118;--ink-soft:#6b5b45;--rubric:#9c2a1c;--lapis:#2a4b86;--gold:#a98225;--good:#4d7a3a;--warn:#b8791f;--bad:#9c2a1c;
+  --display:"Alegreya SC","Alegreya",Georgia,serif;--text:"Alegreya",Georgia,"Times New Roman",serif;--ui:"Alegreya Sans","Segoe UI",Arial,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#17202e;color:var(--ink);font:400 15px/1.35 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--lapis);outline-offset:2px}
+.leaf{background:linear-gradient(180deg,rgba(236,226,198,.97),rgba(223,210,172,.97));border:1px solid rgba(43,33,24,.55);box-shadow:inset 0 0 0 3px var(--vellum),inset 0 0 0 4px rgba(43,33,24,.28),0 6px 22px rgba(0,0,0,.35);border-radius:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage canvas.drag{cursor:grabbing}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.place{position:absolute;transform:translate(-50%,-100%);font:700 15px/1 var(--display);letter-spacing:.08em;color:#fff7e0;text-shadow:0 1px 0 #000,0 0 6px rgba(0,0,0,.85);white-space:nowrap}
+.place small{display:block;font:500 11px/1.3 var(--ui);letter-spacing:.02em;opacity:.85;text-align:center}
+.say{position:absolute;transform:translate(-50%,-100%);background:var(--vellum);border:1px solid rgba(43,33,24,.6);border-radius:9px 9px 9px 2px;padding:2px 7px 3px;font:400 12.5px/1.2 var(--text);white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.tag.pl{color:#ffd978;font-size:12.5px}
+.say.chat{border-color:var(--lapis);box-shadow:0 0 0 1px var(--lapis),0 2px 6px rgba(0,0,0,.35);max-width:260px;white-space:normal;text-align:center}
+.tag{position:absolute;transform:translate(-50%,-100%);font:700 13px/1 var(--display);color:#fff7e0;text-shadow:0 1px 0 #000,0 0 5px #000;white-space:nowrap}
+</style>
+<div id="stage"></div>
+<div id="labels" aria-hidden="true"></div>
+
+<style>
+#top{position:fixed;left:12px;top:12px;display:flex;gap:10px;align-items:stretch;flex-wrap:wrap;max-width:calc(100vw - 24px);pointer-events:none}
+#top>*{pointer-events:auto}
+#crest{padding:9px 16px 8px 14px;min-width:232px}
+#crest h1{margin:0;font:700 24px/1 var(--display);letter-spacing:.06em}
+#crest h1 span{color:var(--rubric)}
+#when{margin-top:3px;font:500 14px/1.25 var(--text)}
+#when b{font:700 14px var(--ui);font-variant-numeric:tabular-nums;color:var(--rubric)}
+#realm{margin-top:2px;font:400 12.5px/1.3 var(--ui);color:var(--ink-soft);font-variant-numeric:tabular-nums}
+#pace{display:flex;align-items:center;gap:2px;padding:6px 8px}
+#pace button{border:1px solid transparent;background:none;border-radius:2px;padding:5px 9px;font:700 13.5px/1 var(--ui);cursor:pointer;font-variant-numeric:tabular-nums}
+#pace button:hover{border-color:rgba(43,33,24,.35)}
+#pace button[aria-pressed="true"]{background:var(--ink);color:var(--vellum)}
+#pace .sep{width:1px;align-self:stretch;background:rgba(43,33,24,.25);margin:2px 5px}
+</style>
+<header id="top">
+  <div id="crest" class="leaf">
+    <h1><span>Э</span>лдмир</h1>
+    <div id="when"><b id="clock">05:00</b> · <span id="date">1-й день · Весна 1247</span></div>
+    <div id="realm">—</div>
+  </div>
+  <div id="pace" class="leaf" role="group" aria-label="Скорость времени">
+    <button data-sp="0" aria-pressed="false">Пауза</button>
+    <button data-sp="1" aria-pressed="true">1×</button>
+    <button data-sp="4" aria-pressed="false">4×</button>
+    <button data-sp="16" aria-pressed="false">16×</button>
+    <button data-sp="60" aria-pressed="false">60×</button>
+    <span class="sep"></span>
+    <button id="btnNew" title="Стереть этот мир и начать заново">Новый мир</button>
+    
+  </div>
+</header>
+
+<div id="net" class="leaf" style="display:none" role="status"><b id="netN">—</b><span id="netS">подключение…</span></div>
+<style>
+#net{align-self:flex-start;padding:9px 14px 9px;font:500 13px/1.3 var(--ui);color:var(--ink-soft)}
+#net b{font:700 13px var(--ui);color:var(--ink);margin-right:8px}
+#net.off b{color:var(--bad)}
+#chatLog{position:fixed;left:372px;right:204px;bottom:162px;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+#chatLog p{margin:0;padding:2px 9px 3px;background:rgba(23,32,46,.72);color:#f4ecd6;border-radius:9px;font:400 14px/1.3 var(--text);max-width:100%;overflow-wrap:anywhere;transition:opacity 1s}
+#chatLog p b{font:700 13px var(--ui);color:#ffd978;margin-right:5px}
+#chatForm{flex-basis:100%;display:flex;gap:6px;margin-top:2px}
+#chatForm input{flex:1;min-width:0;border:1px solid rgba(43,33,24,.4);background:rgba(255,255,255,.4);border-radius:2px;padding:5px 9px;font:400 14.5px var(--ui);color:var(--ink)}
+#mine{display:none}#mine p{font:400 14.5px/1.4 var(--text);color:var(--ink)}
+.plr{font:700 11px var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--lapis)}
+@media (max-width:1080px){#chatLog{left:12px;right:12px;bottom:calc(min(46vh,430px) + 176px)}}
+@media (max-width:760px){#chatLog{left:8px;right:8px;bottom:calc(34vh + 196px)}body.online #crest{flex:1 1 100%}body.online #net{padding:5px 10px}}
+#side{position:fixed;left:12px;bottom:12px;width:348px;max-width:calc(100vw - 24px);height:min(46vh,430px);display:flex;flex-direction:column}
+#tabs{display:flex;border-bottom:1px solid rgba(43,33,24,.35);margin:5px 5px 0}
+#tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:7px 4px 6px;font:700 14px/1 var(--display);letter-spacing:.06em;cursor:pointer;color:var(--ink-soft)}
+#tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--rubric)}
+.pane{flex:1;min-height:0;overflow:auto;padding:8px 13px 10px;display:none}
+.pane.on{display:block}
+#chron p{margin:0 0 7px;font:400 14.5px/1.32 var(--text);cursor:default}
+#chron p[data-id]{cursor:pointer}
+#chron p[data-id]:hover{background:rgba(42,75,134,.08)}
+#chron .d{display:block;font:700 11px/1.5 var(--ui);letter-spacing:.07em;text-transform:uppercase;color:var(--rubric)}
+#chron .m{font:700 15px/1 var(--text);color:var(--lapis);margin-right:5px}
+#chron p.death .m{color:var(--ink)} #chron p.crown .m,#chron p.wed .m{color:var(--gold)}
+#folk input{width:100%;border:1px solid rgba(43,33,24,.4);background:rgba(255,255,255,.35);border-radius:2px;padding:5px 8px;font:400 14px var(--ui);color:var(--ink);margin-bottom:6px}
+#folkList button{display:flex;width:100%;gap:8px;justify-content:space-between;align-items:baseline;background:none;border:0;border-bottom:1px dotted rgba(43,33,24,.25);padding:3px 2px;cursor:pointer;text-align:left;font:500 14.5px/1.25 var(--text)}
+#folkList button:hover{background:rgba(42,75,134,.08)}
+#folkList small{font:400 12px var(--ui);color:var(--ink-soft);white-space:nowrap}
+#folkList h4{margin:9px 0 2px;font:700 11px/1.4 var(--ui);letter-spacing:.07em;text-transform:uppercase;color:var(--rubric)}
+#make label{display:block;font:700 11px/1.4 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);margin:7px 0 2px}
+#make input,#make select{width:100%;border:1px solid rgba(43,33,24,.4);background:rgba(255,255,255,.35);border-radius:2px;padding:5px 8px;font:400 14.5px var(--ui);color:var(--ink)}
+#make .row{display:flex;gap:8px}#make .row>div{flex:1;min-width:0}
+#make p{font:400 13.5px/1.35 var(--text);color:var(--ink-soft);margin:0 0 4px}
+.act{border:1px solid var(--ink);background:var(--ink);color:var(--vellum);border-radius:2px;padding:6px 12px;font:700 13.5px/1 var(--ui);cursor:pointer}
+.act:hover{background:#000}
+.act.ghost{background:none;color:var(--ink)}.act.ghost:hover{background:rgba(43,33,24,.1)}
+.act.red{background:var(--rubric);border-color:var(--rubric)}
+</style>
+<aside id="side" class="leaf">
+  <div id="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-pane="chron">Летопись</button>
+    <button role="tab" aria-selected="false" data-pane="folk">Жители</button>
+    <button role="tab" aria-selected="false" data-pane="make">Свой герой</button>
+  </div>
+  <div id="chron" class="pane on" role="tabpanel"></div>
+  <div id="folk" class="pane" role="tabpanel">
+    <input id="folkQ" type="search" placeholder="Имя, ремесло или деревня" aria-label="Поиск жителя">
+    <div id="folkList"></div>
+  </div>
+  <div id="make" class="pane" role="tabpanel">
+    <p id="mkIntro">Новый житель придёт в Элдмир по тракту, получит дом и станет вашим: вы решаете, куда идти и чем заняться.</p>
+    <div id="mine"><p id="mineText"></p><button class="act" id="mineGo" type="button">Показать меня</button></div>
+    <form id="makeForm">
+      <div class="row">
+        <div><label for="mkName">Имя</label><input id="mkName" maxlength="14" placeholder="Как вас звать?" autocomplete="off"></div>
+        <div><label for="mkSex">Пол</label><select id="mkSex"><option value="m">мужчина</option><option value="f">женщина</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="mkRole">Ремесло</label><select id="mkRole"><option value="farmer">крестьянин</option><option value="woodcutter">дровосек</option><option value="fisher">рыбак</option><option value="shepherd">пастух</option><option value="minstrel">менестрель</option></select></div>
+        <div><label for="mkSett">Деревня (для крестьян)</label><select id="mkSett"><option value="2">Уэстли</option><option value="3">Саутмид</option><option value="4">Милфорд</option></select></div>
+      </div>
+      <div style="margin-top:11px"><button class="act" type="submit">Прийти в Элдмир</button></div>
+    </form>
+  </div>
+</aside>
+
+<style>
+#card{position:fixed;right:12px;top:12px;width:332px;max-width:calc(100vw - 24px);max-height:calc(100% - 208px);overflow:auto;padding:12px 15px 13px;display:none}
+#card.on{display:block}
+#card .x{position:absolute;right:8px;top:6px;border:0;background:none;font:700 20px/1 var(--ui);cursor:pointer;color:var(--ink-soft);padding:2px 6px}
+#card h2{margin:0 22px 0 0;font:700 21px/1.1 var(--display);letter-spacing:.04em;text-wrap:balance}
+#card .sub{font:500 14px/1.3 var(--text);color:var(--ink-soft);margin-top:2px}
+#card .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+#card .chips span{border:1px solid rgba(43,33,24,.4);border-radius:9px;padding:0 7px 1px;font:500 12px/1.45 var(--ui)}
+#card .now{margin-top:9px;padding:7px 9px 8px;background:rgba(255,255,255,.3);border-left:3px solid var(--rubric)}
+#card .now b{font:700 13px var(--ui);letter-spacing:.02em}
+#card .now q{display:block;quotes:"«" "»";font:italic 400 15px/1.3 var(--text);margin-top:2px}
+#card h3{margin:11px 0 4px;font:700 11px/1.4 var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--rubric)}
+.need{display:grid;grid-template-columns:74px 1fr 30px;gap:8px;align-items:center;font:400 13px/1.5 var(--ui)}
+.need i{display:block;height:7px;background:rgba(43,33,24,.16);border-radius:1px;overflow:hidden}
+.need i b{display:block;height:100%;background:var(--good)}
+.need.mid i b{background:var(--warn)}.need.low i b{background:var(--bad)}
+.need span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-soft)}
+#card dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:1px 10px;font:400 14px/1.4 var(--text)}
+#card dt{color:var(--ink-soft);font:400 13px/1.55 var(--ui)}#card dd{margin:0}
+#card a{color:var(--lapis);text-decoration:underline;text-decoration-color:rgba(42,75,134,.4);cursor:pointer}
+#card ul{margin:0;padding:0;list-style:none;font:400 14px/1.35 var(--text)}
+#card li{margin-bottom:3px}#card li small{font:700 10.5px var(--ui);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);margin-right:5px}
+#card .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+#card .dead{color:var(--ink-soft)}
+#play{position:fixed;left:372px;right:204px;bottom:12px;padding:8px 10px;display:none;gap:6px;flex-wrap:wrap;justify-content:center}
+#play.on{display:flex}
+#play b{flex-basis:100%;text-align:center;font:700 12px/1.3 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--rubric)}
+#toast{position:fixed;left:50%;top:104px;z-index:3;transform:translateX(-50%);padding:8px 14px;font:500 15px/1.3 var(--text);display:none;max-width:min(520px,calc(100vw - 24px));text-align:center}
+#toast.on{display:block}
+#mini{position:fixed;right:12px;bottom:12px;padding:6px;line-height:0}
+#mini canvas{width:168px;height:168px;cursor:crosshair;image-rendering:pixelated;display:block}
+#hint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);color:#f4ecd6;font:500 13px/1.3 var(--ui);text-shadow:0 1px 2px #000;text-align:center;pointer-events:none;transition:opacity 1.2s}
+#veil{position:fixed;inset:0;background:#17202e;color:var(--vellum);display:flex;align-items:center;justify-content:center;text-align:center;font:500 19px/1.4 var(--text);z-index:9;padding:24px}
+#veil b{display:block;font:700 34px/1.1 var(--display);letter-spacing:.08em;margin-bottom:8px}
+#ask{position:fixed;inset:0;background:rgba(10,14,22,.55);display:none;align-items:center;justify-content:center;z-index:8}
+#ask.on{display:flex}
+#ask div{padding:18px 20px;max-width:360px;font:400 16px/1.35 var(--text)}
+#ask p{margin:0 0 12px}
+@media (max-width:1080px){#play{left:12px;right:12px;bottom:calc(min(46vh,430px) + 22px)}#toast{top:150px}}
+@media (max-width:760px){
+  #play{left:8px;right:8px;bottom:calc(34vh + 16px)}#card{z-index:2}#pace{flex-wrap:wrap}#pace .sep{display:none}
+  #crest{min-width:0;flex:1}#crest h1{font-size:20px}
+  #side{height:34vh;left:8px;right:8px;bottom:8px;width:auto}
+  #mini,#hint{display:none}
+  #card{left:8px;right:8px;top:auto;bottom:calc(34vh + 16px);width:auto;max-height:38vh}
+  #top{left:8px;top:8px}
+}
+</style>
+<section id="card" class="leaf" aria-live="polite"></section>
+<div id="play" class="leaf" role="group" aria-label="Действия героя"></div>
+<div id="chatLog" aria-live="polite"></div>
+<div id="toast" class="leaf" role="status"></div>
+<div id="mini" class="leaf"><canvas width="112" height="112" aria-label="Карта королевства"></canvas></div>
+<div id="hint">Тяните мышью — летать над миром · правая кнопка или Q/E — вращать · колесо — масштаб · клик по жителю или дому — узнать о нём</div>
+<div id="ask"><div class="leaf"><p>Стереть этот мир со всеми жителями и летописью и начать новый?</p><button class="act red" id="askYes">Начать новый мир</button> <button class="act ghost" id="askNo">Оставить</button></div></div>
+<div id="veil"><div><b>Элдмир</b><span id="veilText">Писец точит перо…</span></div></div>
+
+<script>window.__ONLINE__=1;</script>
+<script>
+(function(root){'use strict';
+// ===== Элдмир: ядро симуляции (без рендера) =====
+const W = 112, H = 112, N = W * H;
+const T = { WATER: 0, GRASS: 1, FOREST: 2, ROAD: 3, FIELD: 4, ROCK: 5, BUILD: 6, SQUARE: 7, BRIDGE: 8, PASTURE: 9, YARD: 10, GRAVE: 11, WALL: 12 };
+const DAY = 1440, YEARD = 28, Y0 = 1247;
+const SPEED = 0.6; // тайлов за игровую минуту
+
+function rng(S) { let t = (S.rs = (S.rs + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+const ri = (S, a, b) => a + Math.floor(rng(S) * (b - a + 1));
+const pick = (S, arr) => arr[Math.floor(rng(S) * arr.length)];
+function hash2(x, y, s) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi; const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const a = hash2(xi, yi, s), b = hash2(xi + 1, yi, s), c = hash2(xi, yi + 1, s), d = hash2(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+function fbm(x, y, s) { return vnoise(x, y, s) * 0.55 + vnoise(x * 2.1, y * 2.1, s + 7) * 0.3 + vnoise(x * 4.3, y * 4.3, s + 13) * 0.15; }
+const idx = (x, y) => y * W + x;
+const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+
+// ---------- поиск пути ----------
+const _g = new Float32Array(N), _from = new Int32Array(N), _st = new Uint32Array(N), _cl = new Uint32Array(N); let _gen = 1;
+const hp = [], hf = [];
+function hpush(n, f) { let i = hp.length; hp.push(n); hf.push(f); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hp[i] = hp[p]; hf[i] = hf[p]; i = p; } hp[i] = n; hf[i] = f; }
+function hpop() { const n = hp[0]; const ln = hp.pop(), lf = hf.pop(); const L = hp.length; if (L > 0) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= L) break; if (c + 1 < L && hf[c + 1] < hf[c]) c++; if (hf[c] >= lf) break; hp[i] = hp[c]; hf[i] = hf[c]; i = c; } hp[i] = ln; hf[i] = lf; } return n; }
+const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
+//             WATER GRASS FOREST ROAD FIELD ROCK BUILD SQUARE BRIDGE PASTURE YARD GRAVE WALL
+const WALKC = [0, 1.7, 2.6, 1, 2.3, 0, 0, 1, 1, 1.7, 1, 1.7, 0];
+const ROADC = [0, 1, 1.4, 0.45, 40, 0, 0, 0.45, 0.45, 40, 0.6, 40, 0];
+function findPath(S, sx, sy, tx, ty, mode) {
+  if (!inb(tx, ty) || !inb(sx, sy)) return null;
+  const tt = S.tt, th = S.th, C = mode ? ROADC : WALKC; const goal = idx(tx, ty), start = idx(sx, sy);
+  if (C[tt[goal]] === 0) return null; if (start === goal) return [];
+  _gen++; hp.length = 0; hf.length = 0; _g[start] = 0; _st[start] = _gen; _from[start] = -1; hpush(start, 0);
+  while (hp.length) {
+    const c = hpop(); if (c === goal) break; if (_cl[c] === _gen) continue; _cl[c] = _gen;
+    const cx = c % W, cy = (c / W) | 0;
+    for (let d = 0; d < 8; d++) {
+      const nx = cx + DX[d], ny = cy + DY[d]; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const n = ny * W + nx; const k = C[tt[n]]; if (k === 0 || _cl[n] === _gen) continue;
+      if (d > 3) { if (C[tt[cy * W + nx]] === 0 || C[tt[ny * W + cx]] === 0) continue; }
+      let step = k * (d > 3 ? 1.414 : 1); if (mode) { step += Math.abs(th[n] - th[c]) * 1.5; if (d > 3) step += 0.6; }
+      const g = _g[c] + step;
+      if (_st[n] !== _gen || g < _g[n]) { _g[n] = g; _st[n] = _gen; _from[n] = c; const h = Math.max(Math.abs(nx - tx), Math.abs(ny - ty)) * (mode ? 0.45 : 1); hpush(n, g + h); }
+    }
+  }
+  if (_st[goal] !== _gen) return null; const out = []; let c = goal; while (c !== start && c !== -1) { out.push(c); c = _from[c]; } out.reverse(); return out;
+}
+function computeReach(S) {
+  const r = S.reach = new Uint8Array(N); const st = [idx(41, 54)]; r[st[0]] = 1;
+  while (st.length) { const c = st.pop(); const cx = c % W, cy = (c / W) | 0; for (let d = 0; d < 4; d++) { const nx = cx + DX[d], ny = cy + DY[d]; if (!inb(nx, ny)) continue; const n = idx(nx, ny); if (r[n] || WALKC[S.tt[n]] === 0) continue; r[n] = 1; st.push(n); } }
+}
+
+// ---------- постройки ----------
+function addB(S, type, x, y, w, h, side, sett, name) {
+  const b = { id: S.blds.length, type, x, y, w, h, side, sett, name: name || '', hh: -1 };
+  if (side === 'S') { b.dx = x + (w >> 1); b.dy = y + h; } else if (side === 'N') { b.dx = x + (w >> 1); b.dy = y - 1; } else if (side === 'E') { b.dx = x + w; b.dy = y + (h >> 1); } else { b.dx = x - 1; b.dy = y + (h >> 1); }
+  const lv = S.th[idx(b.dx, b.dy)];
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { S.tt[idx(i, j)] = T.BUILD; S.th[idx(i, j)] = lv; }
+  const dt = S.tt[idx(b.dx, b.dy)]; if (dt === T.GRASS || dt === T.FOREST) S.tt[idx(b.dx, b.dy)] = T.ROAD;
+  S.blds.push(b); return b;
+}
+function freeRect(S, x, y, w, h, mg) { for (let j = y - mg; j < y + h + mg; j++) for (let i = x - mg; i < x + w + mg; i++) { if (!inb(i, j)) return false; const t = S.tt[idx(i, j)]; if (t !== T.GRASS && t !== T.FOREST) return false; } return true; }
+function placeNear(S, cx, cy, w, h, r0, r1, mg) {
+  const a0 = rng(S) * 6.283;
+  for (let r = r0; r <= r1; r++) { const n = 8 + r * 3; for (let k = 0; k < n; k++) { const an = a0 + k * 6.283 / n + r * 0.7; const x = Math.round(cx + Math.cos(an) * r - w / 2), y = Math.round(cy + Math.sin(an) * r - h / 2); if (x < 2 || y < 2 || x + w > W - 2 || y + h > H - 2) continue; if (freeRect(S, x, y, w, h, mg)) return [x, y]; } }
+  return null;
+}
+function sideTo(x, y, w, h, cx, cy) { const dx = cx - (x + w / 2), dy = cy - (y + h / 2); return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'E' : 'W') : (dy > 0 ? 'S' : 'N'); }
+function carve(S, x1, y1, x2, y2) { const p = findPath(S, x1, y1, x2, y2, 1); if (!p) return false; p.unshift(idx(x1, y1)); for (const c of p) { const t = S.tt[c]; if (t === T.GRASS || t === T.FOREST) S.tt[c] = T.ROAD; } return true; }
+function placeHouse(S, sett, type, name, r0, r1) {
+  const st = S.setts[sett]; const p = placeNear(S, st.cx, st.cy, 3, 3, r0 || 3, r1 || 15, 1); if (!p) return null;
+  const b = addB(S, type, p[0], p[1], 3, 3, sideTo(p[0], p[1], 3, 3, st.cx, st.cy), sett, name);
+  carve(S, b.dx, b.dy, st.cx, st.cy); return b;
+}
+function placeField(S, cx, cy, hh, r0, r1, big) {
+  const horiz = rng(S) < 0.5; const w = big ? (horiz ? 9 : 6) : (horiz ? 6 : 6), h = big ? (horiz ? 6 : 9) : 6;
+  const p = placeNear(S, cx, cy, w, h, r0, r1, 0); if (!p) return null;
+  const lv = S.th[idx(p[0], p[1])];
+  for (let j = p[1]; j < p[1] + h; j++) for (let i = p[0]; i < p[0] + w; i++) { S.tt[idx(i, j)] = T.FIELD; S.th[idx(i, j)] = Math.max(0, lv); }
+  const f = { id: S.fields.length, x: p[0], y: p[1], w, h, hh, sx: big ? w === 9 : rng(S) < 0.5, work: 0, left: 1, dem: hh < 0 }; S.fields.push(f); return f;
+}
+
+// ---------- генерация мира ----------
+function genWorld(S) {
+  const s = S.seed; const tt = S.tt = new Uint8Array(N), th = S.th = new Int8Array(N);
+  S.blds = []; S.fields = []; S.setts = []; S.spots = {};
+  const riverX = y => 74 + 9 * Math.sin(y * 0.06 + 1) + 4 * Math.sin(y * 0.17 + (s % 7));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const e = fbm(x / 22, y / 22, s); let lvl = e > 0.6 ? 2 : e < 0.36 ? 0 : 1, t = T.GRASS;
+    const m = (22 - y) / 22 + (fbm(x / 14, y / 14, s + 31) - 0.5) * 1.2 + Math.max(0, (12 - x) / 40) + Math.max(0, (x - 100) / 40);
+    if (m > 0.55) { t = T.ROCK; lvl = 3 + Math.min(7, Math.floor((m - 0.55) * 14)); } else if (m > 0.3) lvl = m > 0.42 ? 3 : 2;
+    const rx = riverX(y), rw = 1.6 + vnoise(y / 9, 3, s) * 1.2; if (Math.abs(x + 0.5 - rx) < rw) { t = T.WATER; lvl = -1; }
+    const pd = Math.hypot(x - 17, y - 86) + (vnoise(x / 3, y / 3, s + 5) - 0.5) * 2.5; if (pd < 4.3) { t = T.WATER; lvl = -1; }
+    tt[idx(x, y)] = t; th[idx(x, y)] = lvl;
+  }
+  // замковый холм
+  for (let y = 16; y <= 42; y++) for (let x = 26; x <= 54; x++) {
+    const dxo = Math.max(0, 31 - x, x - 49), dyo = Math.max(0, 21 - y, y - 37), d = Math.max(dxo, dyo); if (d > 3) continue; const i = idx(x, y);
+    if (tt[i] === T.WATER) continue; if (d === 0) { tt[i] = T.GRASS; th[i] = 4; } else { if (tt[i] === T.ROCK && th[i] > 4) continue; tt[i] = T.GRASS; th[i] = Math.max(1, 4 - d); }
+  }
+  for (let y = 22; y <= 36; y++) for (let x = 32; x <= 48; x++) { const edge = x === 32 || x === 48 || y === 22 || y === 36; tt[idx(x, y)] = edge ? T.WALL : T.YARD; }
+  tt[idx(40, 36)] = T.ROAD;
+  // город: ровная площадка
+  for (let y = 43; y <= 63; y++) for (let x = 29; x <= 57; x++) { const i = idx(x, y); if (tt[i] !== T.WATER) { tt[i] = T.GRASS; th[i] = 1; } }
+  for (let y = 50; y <= 56; y++) for (let x = 38; x <= 45; x++) tt[idx(x, y)] = T.SQUARE;
+  // мост
+  const by = 55; let bx1 = -1, bx2 = -1; for (let x = 50; x < W - 4; x++) { if (tt[idx(x, by)] === T.WATER) { if (bx1 < 0) bx1 = x; bx2 = x; } else if (bx1 >= 0 && x > bx2 + 3) break; }
+  for (let x = bx1; x <= bx2; x++) { tt[idx(x, by)] = T.BRIDGE; th[idx(x, by)] = 1; }
+  for (let x = bx1 - 2; x <= bx2 + 2; x++) if (tt[idx(x, by)] !== T.BRIDGE && tt[idx(x, by)] !== T.WATER) th[idx(x, by)] = 1;
+  S.bridge = { x1: bx1, x2: bx2, y: by };
+  const ex = Math.min(W - 16, bx2 + 12);
+  const defs = [['Замок Элдхолм', 40, 32], ['Торнбридж', 41, 54], ['Уэстли', 20, 67], ['Саутмид', 44, 85], ['Милфорд', ex, 58], ['Хартвуд', 15, 39]];
+  defs.forEach((d, i) => S.setts.push({ id: i, name: d[0], cx: d[1], cy: d[2] }));
+  // расчистка под деревни
+  for (let k = 2; k < 6; k++) { const st = S.setts[k]; const lv = Math.max(0, Math.min(2, th[idx(st.cx, st.cy)])); for (let y = st.cy - 7; y <= st.cy + 7; y++) for (let x = st.cx - 7; x <= st.cx + 7; x++) { if (!inb(x, y)) continue; const i = idx(x, y); if (tt[i] === T.WATER) continue; if (Math.hypot(x - st.cx, y - st.cy) < 7.5) { tt[i] = T.GRASS; th[i] = lv; } } tt[idx(st.cx, st.cy)] = T.ROAD; }
+  // замок и город — фиксированная планировка
+  const B = (type, x, y, w, h, side, sett, name) => addB(S, type, x, y, w, h, side, sett, name);
+  S.keep = B('keep', 38, 24, 5, 5, 'S', 0, 'Донжон').id;
+  S.barracks = B('barracks', 34, 30, 4, 3, 'E', 0, 'Казарма').id;
+  S.granaryB = B('granary', 43, 30, 4, 3, 'W', 0, 'Королевский амбар').id;
+  S.churchB = B('church', 48, 50, 7, 4, 'W', 1, 'Церковь св. Освальда').id;
+  S.rectory = B('townhouse', 50, 45, 3, 3, 'S', 1, 'Дом священника').id;
+  S.tavern = B('tavern', 33, 51, 4, 4, 'E', 1, 'Таверна «Три колоса»').id;
+  S.smithy = B('smithy', 38, 58, 3, 3, 'N', 1, 'Кузница').id;
+  S.bakery = B('bakery', 42, 58, 3, 3, 'N', 1, 'Пекарня').id;
+  const m1 = B('townhouse', 36, 46, 3, 3, 'S', 1, 'Дом купца').id, m2 = B('townhouse', 42, 46, 3, 3, 'S', 1, 'Дом купца').id;
+  const stw = B('townhouse', 32, 46, 3, 3, 'S', 1, 'Дом сенешаля').id;
+  for (let y = 57; y <= 61; y++) for (let x = 49; x <= 55; x++) if (tt[idx(x, y)] === T.GRASS) tt[idx(x, y)] = T.GRAVE;
+  S.grave = { x: 49, y: 57, w: 7, h: 5 }; S.graves = 0;
+  // колодцы
+  const wells = [B('well', 41, 53, 1, 1, 'S', 1, 'Колодец')];
+  for (let k = 2; k < 6; k++) { const st = S.setts[k]; wells.push(B('well', st.cx + 1, st.cy - 2, 1, 1, 'S', k, 'Колодец')); }
+  S.setts[0].well = [41, 54]; S.setts[1].well = [41, 54]; for (let k = 2; k < 6; k++) S.setts[k].well = [wells[k - 1].dx, wells[k - 1].dy];
+  // мельница у реки
+  let mx = -1; for (let x = 50; x < W; x++) if (tt[idx(x, 66)] === T.WATER) { mx = x; break; }
+  let mpos = null; for (let k = 3; k < 9 && !mpos; k++) if (freeRect(S, mx - k, 65, 3, 3, 1)) mpos = [mx - k, 65];
+  if (!mpos) mpos = placeNear(S, mx - 6, 66, 3, 3, 0, 10, 1);
+  S.mill = B('mill', mpos[0], mpos[1], 3, 3, 'W', 1, 'Водяная мельница').id;
+  // лес
+  const fb = (x, y) => 0.26 * Math.exp(-Math.hypot(x - 12, y - 34) / 18) + 0.22 * Math.exp(-Math.hypot(x - 92, y - 92) / 20) + 0.16 * Math.exp(-Math.hypot(x - 96, y - 28) / 16) + 0.14 * Math.exp(-Math.hypot(x - 70, y - 100) / 14);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = idx(x, y); if (tt[i] !== T.GRASS) continue;
+    if (x >= 28 && x <= 58 && y >= 15 && y <= 64) continue;
+    let near = false; for (let k = 2; k < 6; k++) if (Math.hypot(x - S.setts[k].cx, y - S.setts[k].cy) < (k === 5 ? 5 : 8)) near = true; if (near) continue;
+    if (fbm(x / 10, y / 10, s + 5) + fb(x, y) > 0.62) tt[i] = T.FOREST;
+  }
+  // дороги
+  const st = S.setts; const R = (a, b, c, d) => carve(S, a, b, c, d);
+  R(40, 37, 40, 49); R(37, 53, st[2].cx, st[2].cy); R(41, 57, st[3].cx, st[3].cy); R(46, 55, bx1 - 1, by); R(bx2 + 1, by, st[4].cx, st[4].cy);
+  R(st[2].cx, st[2].cy, st[5].cx, st[5].cy); R(st[3].cx, st[3].cy, 44, H - 1); R(st[4].cx, st[4].cy, W - 1, 60); R(st[2].cx, st[2].cy, 0, 70);
+  S.edges = [[44, H - 1], [W - 1, 60], [0, 70]];
+  for (const b of S.blds) if (b.sett === 1 && b.type !== 'well') carve(S, b.dx, b.dy, 41, 54);
+  // королевские поля (домен)
+  S.demesne = []; for (let k = 0; k < 3; k++) { const f = placeField(S, 22, 47, -1, 0, 16, true); if (f) S.demesne.push(f.id); }
+  // пастбище
+  const pp = placeNear(S, st[2].cx - 8, st[2].cy - 6, 9, 6, 0, 14, 0);
+  if (pp) { for (let j = pp[1]; j < pp[1] + 6; j++) for (let i = pp[0]; i < pp[0] + 9; i++) tt[idx(i, j)] = T.PASTURE; S.pasture = { x: pp[0], y: pp[1], w: 9, h: 6 }; } else S.pasture = { x: st[2].cx - 3, y: st[2].cy - 3, w: 3, h: 3 };
+}
+
+function buildSpots(S) {
+  computeReach(S); const tt = S.tt, r = S.reach; const sp = S.spots = { wood: [], fish: [], yard: [], church: [], square: [], gate: [[39, 37], [41, 37]], stall: [[39, 51], [44, 51], [39, 55], [44, 55]] };
+  const camp = S.setts[5], east = S.setts[4];
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = idx(x, y); if (!r[i]) continue; const t = tt[i];
+    if (t === T.FOREST && Math.hypot(x - camp.cx, y - camp.cy) < 18 && hash2(x, y, 3) < 0.3) sp.wood.push([x, y]);
+    if (t !== T.BRIDGE && t !== T.FIELD && (tt[i + 1] === T.WATER || tt[i - 1] === T.WATER || tt[i + W] === T.WATER || tt[i - W] === T.WATER)) { if ((Math.hypot(x - east.cx, y - east.cy) < 24 || Math.hypot(x - 17, y - 86) < 9) && hash2(x, y, 9) < 0.5) sp.fish.push([x, y]); }
+    if (t === T.YARD && y >= 29) sp.yard.push([x, y]);
+    if (t === T.SQUARE) sp.square.push([x, y]);
+  }
+  for (let y = 47; y <= 56; y++) for (let x = 44; x <= 47; x++) if (r[idx(x, y)] && WALKC[tt[idx(x, y)]] > 0) sp.church.push([x, y]);
+  if (!sp.wood.length) sp.wood.push([camp.cx, camp.cy]); if (!sp.fish.length) sp.fish.push([east.cx, east.cy]);
+  for (const st of S.setts) {
+    st.gather = []; for (let y = st.cy - 3; y <= st.cy + 3; y++) for (let x = st.cx - 3; x <= st.cx + 3; x++) if (inb(x, y) && r[idx(x, y)] && WALKC[tt[idx(x, y)]] > 0 && tt[idx(x, y)] !== T.FIELD) st.gather.push([x, y]);
+    if (!st.gather.length) st.gather.push([st.cx, st.cy]);
+    let best = null, bd = 30; for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = idx(x, y); if (!r[i] || tt[i] === T.BRIDGE) continue; if (tt[i + 1] === T.WATER || tt[i - 1] === T.WATER || tt[i + W] === T.WATER || tt[i - W] === T.WATER) { const d = Math.hypot(x - st.cx, y - st.cy); if (d < bd) { bd = d; best = [x, y]; } } }
+    st.wash = best;
+  }
+  S.setts[0].gather = sp.yard.length ? sp.yard : S.setts[0].gather;
+  S.setts[1].gather = sp.square;
+  S.routes = { town: [[40, 38], [40, 49], [44, 53], [46, 55], [S.bridge.x1 - 1, S.bridge.y], [41, 57], [38, 53], [40, 49]], far: [[40, 49], [S.setts[2].cx, S.setts[2].cy], [S.setts[3].cx, S.setts[3].cy], [41, 57], [S.setts[4].cx, S.setts[4].cy], [46, 55]] };
+}
+// ---------- имена и слова ----------
+const NM = ['Джон', 'Уильям', 'Роберт', 'Ричард', 'Томас', 'Генри', 'Хью', 'Уолтер', 'Роджер', 'Джеффри', 'Гилберт', 'Саймон', 'Адам', 'Николас', 'Питер', 'Ральф', 'Стивен', 'Алан', 'Мартин', 'Освальд', 'Лоренс', 'Осберт', 'Гай', 'Майлз', 'Эдвард', 'Филип', 'Реджинальд', 'Годвин', 'Эльфрик', 'Бертрам'];
+const NF = ['Агнес', 'Матильда', 'Алиса', 'Джоан', 'Эмма', 'Изабелла', 'Марджери', 'Сесилия', 'Беатрис', 'Мод', 'Юлиана', 'Кристина', 'Роза', 'Авис', 'Эдит', 'Летиция', 'Сибилла', 'Милдред', 'Кэтрин', 'Маргарет', 'Аннора', 'Идония', 'Гунильда', 'Эла', 'Фелиция', 'Хавиза'];
+const SUR = ['Картер', 'Фуллер', 'Хейворд', 'Тэтчер', 'Вебстер', 'Палмер', 'Аткин', 'Додд', 'Грин', 'Браун', 'Уайт', 'Рид', 'Хилл', 'Вуд', 'Брук', 'Форд', 'Нортон', 'Саттон', 'Кембл', 'Марш', 'Эш', 'Торн', 'Хоук', 'Литтл', 'Лонг', 'Янг', 'Гуд', 'Бонд', 'Фримен', 'Ньюман', 'Пейдж', 'Райт', 'Тёрнер', 'Чапмен', 'Дайер', 'Глоувер', 'Хоббс', 'Уэбб', 'Пирс', 'Локк', 'Барроу', 'Кроу', 'Финч', 'Холт', 'Нэш', 'Прайор', 'Сэйер', 'Тодд', 'Уорд', 'Фокс', 'Белл', 'Дин'];
+const FROM = ['Норвича', 'Линкольна', 'Йорка', 'Винчестера', 'Бристоля', 'Честера', 'Кентербери', 'Дарема'];
+const REALMS = ['Нортумбрии', 'Бретани', 'Наварры', 'Фландрии', 'Арагона'];
+const TRAITS = { hard: ['трудяга', 'труженица'], pious: ['набожный', 'набожная'], merry: ['весельчак', 'хохотушка'], grumpy: ['ворчун', 'ворчунья'], kind: ['добряк', 'добрая душа'], greedy: ['прижимист', 'прижимиста'], dreamer: ['мечтатель', 'мечтательница'], brave: ['смельчак', 'бойкая'], shy: ['тихоня', 'тихоня'] };
+const TKEYS = Object.keys(TRAITS);
+const ROLE = { king: ['король', 'королева'], queen: ['королева', 'королева'], prince: ['принц', 'принцесса'], princess: ['принц', 'принцесса'], steward: ['сенешаль', 'сенешаль'], knight: ['рыцарь', 'рыцарь'], guard: ['стражник', 'стражница'], priest: ['священник', 'священник'], smith: ['кузнец', 'хозяйка кузни'], baker: ['пекарь', 'булочница'], miller: ['мельник', 'мельничиха'], innkeeper: ['трактирщик', 'трактирщица'], merchant: ['купец', 'купчиха'], minstrel: ['менестрель', 'менестрель'], farmer: ['крестьянин', 'крестьянка'], woodcutter: ['дровосек', 'дровосек'], fisher: ['рыбак', 'рыбачка'], shepherd: ['пастух', 'пастушка'] };
+const SHOP = { smith: 1, baker: 1, miller: 1, innkeeper: 1, merchant: 1 };
+const SEASONS = ['Весна', 'Лето', 'Осень', 'Зима'];
+const WDAYS = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота · торг', 'воскресенье'];
+
+const INDECL = /[иуюеэо]$/;
+function gen(n) { if (/а$/.test(n)) return n.slice(0, -1) + (/[гкхжчшщ]а$/.test(n) ? 'и' : 'ы'); if (/я$/.test(n)) return n.slice(0, -1) + 'и'; if (/й$/.test(n)) return n.slice(0, -1) + 'я'; return n; }
+function genM(n) { if (INDECL.test(n)) return n; if (/й$/.test(n)) return n.slice(0, -1) + 'я'; if (/[ая]$/.test(n)) return gen(n); return n + 'а'; }
+function nameGen(a) { return a.sex === 'm' ? genM(a.name) : (/[ая]$/.test(a.name) ? gen(a.name) : a.name); }
+function nameAcc(a) { if (a.sex === 'm') return genM(a.name); if (/а$/.test(a.name)) return a.name.slice(0, -1) + 'у'; if (/я$/.test(a.name)) return a.name.slice(0, -1) + 'ю'; return a.name; }
+function nameIns(a) { const n = a.name; if (a.sex === 'm') { if (INDECL.test(n)) return n; if (/й$/.test(n)) return n.slice(0, -1) + 'ем'; return n + 'ом'; } if (/а$/.test(n)) return n.slice(0, -1) + 'ой'; if (/я$/.test(n)) return n.slice(0, -1) + 'ей'; return n; }
+function nameDat(a) { const n = a.name; if (a.sex === 'm') { if (INDECL.test(n)) return n; if (/й$/.test(n)) return n.slice(0, -1) + 'ю'; return n + 'у'; } if (/ия$/.test(n)) return n.slice(0, -1) + 'и'; if (/[ая]$/.test(n)) return n.slice(0, -1) + 'е'; return n; }
+const G = (a, m, f) => a.sex === 'm' ? m : f;
+function title(a) { return a.role === 'king' ? G(a, 'король ', 'королева ') : a.role === 'queen' ? 'королева ' : (a.role === 'prince' || a.role === 'princess') ? G(a, 'принц ', 'принцесса ') : (a.role === 'knight' || a.role === 'steward') ? 'сэр ' : a.role === 'priest' ? 'отец ' : ''; }
+function full(a) { const t = title(a); return t + a.name + (a.sur && !t.startsWith('кор') && !t.startsWith('прин') && a.role !== 'priest' ? ' ' + a.sur : ''); }
+function fullGen(a) { const t = title(a); const tg = { 'король ': 'короля ', 'королева ': 'королевы ', 'принц ': 'принца ', 'принцесса ': 'принцессы ', 'сэр ': 'сэра ', 'отец ': 'отца ' }[t] || ''; return tg + nameGen(a) + (a.sur && !tg.startsWith('кор') && !tg.startsWith('прин') && a.role !== 'priest' ? ' ' + a.sur : ''); }
+function roleLabel(S, a) {
+  const hh = S.hhs[a.hh], royal = hh && hh.kind === 'castle' && hh.id === S.royalHH;
+  if (a.age < 15 && royal) return G(a, 'принц', 'принцесса');
+  if (a.age < 3) return 'младенец'; if (a.role === 'child') return a.age < 7 ? G(a, 'малыш', 'малышка') : G(a, 'мальчик', 'девочка');
+  if (a.role === 'elder') return G(a, 'старик', 'старуха');
+  if (a.role === 'queen' && a.spouse !== S.king) return 'королева-мать';
+  if (a.role === 'house') { if (a.spouse < 0) return a.widow ? 'вдова' : 'девица'; return ({ farm: 'крестьянка', fish: 'рыбачка', wood: 'жена дровосека', herd: 'пастушка', town: 'горожанка', castle: 'придворная дама' })[hh.kind] || 'хозяйка'; }
+  const L = ROLE[a.role] || ['житель', 'жительница']; return a.sex === 'f' ? L[1] : L[0];
+}
+function plural(n, a, b, c) { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c; }
+function dateStr(S, t) { t = t == null ? S.t : t; const d = Math.floor(t / DAY), doy = d % YEARD; return (doy % 7 + 1) + '-й день · ' + SEASONS[Math.floor(doy / 7)] + ' ' + (Y0 + Math.floor(d / YEARD)); }
+function log(S, text, ids, kind) { S.logSeq = (S.logSeq || 0) + 1; S.log.push({ t: S.t, text, ids: ids || [], kind: kind || '' }); if (S.log.length > 400) S.log.splice(0, 100); }
+function mem(S, a, text) { a.mem.push({ t: S.t, text }); if (a.mem.length > 14) a.mem.shift(); }
+const has = (a, tr) => a.traits.indexOf(tr) >= 0;
+
+// ---------- люди и дворы ----------
+function mkHH(S, o) { const h = Object.assign({ id: S.hhs.length, home: -1, members: [], food: 0, coins: 0, wood: 0, field: -1, kind: 'farm', sett: 0, sur: '', inst: false, mkt: -1 }, o); S.hhs.push(h); if (h.home >= 0) S.blds[h.home].hh = h.id; return h; }
+function mkA(S, o) {
+  const a = Object.assign({ id: S.agents.length, name: '', sur: '', sex: 'm', age: 30, role: 'farmer', hh: -1, home: -1, spouse: -1, father: -1, mother: -1, kids: [], alive: true, away: false, widow: false,
+    x: 0, y: 0, dir: 0, path: null, pi: 0, q: null, act: 'sleep', until: 0, inside: true, bld: -1, fld: -1, task: '', wlab: '',
+    sat: 60 + rng(S) * 30, rest: 80, soc: 40 + rng(S) * 40, pie: 40 + rng(S) * 40, hp: 100, fl: 0, lastEat: 0, traits: [], rel: {}, mem: [], thought: '', ctl: false, lastBirth: -99, betro: -1, shift: 0, wp: 0, bday: ri(S, 0, 27), grief: -99, born: 0 }, o);
+  if (!a.name) a.name = pick(S, a.sex === 'm' ? NM : NF);
+  const t1 = pick(S, TKEYS); let t2 = pick(S, TKEYS); if (t2 === t1) t2 = TKEYS[(TKEYS.indexOf(t1) + 3) % TKEYS.length]; a.traits = [t1, t2];
+  a.wk = 4.9 + rng(S) * 0.9 + (has(a, 'hard') ? -0.3 : 0); a.bd2 = 20.8 + rng(S) * 1.1 + (has(a, 'merry') ? 0.6 : 0);
+  S.agents.push(a); return a;
+}
+function join(S, a, hh) { a.hh = hh.id; a.home = hh.home; hh.members.push(a.id); const b = S.blds[hh.home]; a.x = b.dx + 0.5; a.y = b.dy + 0.5; a.bld = b.id; }
+function uniqName(S, hh, sex) { for (let k = 0; k < 20; k++) { const n = pick(S, sex === 'm' ? NM : NF); if (!hh.members.some(id => S.agents[id].name === n)) return n; } return pick(S, sex === 'm' ? NM : NF); }
+function comeOfAge(S, a, init) {
+  const hh = S.hhs[a.hh]; if (hh.id === S.royalHH) { a.role = G(a, 'prince', 'princess'); return; }
+  if (a.sex === 'f') { a.role = 'house'; } else {
+    const f = S.agents[a.father]; const fr = f ? f.role : null; const byKind = { farm: 'farmer', fish: 'fisher', wood: 'woodcutter', herd: 'shepherd', town: 'farmer', castle: 'guard' };
+    a.role = fr === 'steward' || fr === 'knight' ? 'knight' : fr === 'guard' ? 'guard' : SHOP[fr] ? fr : fr && ROLE[fr] && !({ king: 1, priest: 1, minstrel: 1, elder: 1 })[fr] ? fr : byKind[hh.kind] || 'farmer';
+    if (a.role === 'farmer' && hh.field < 0) a.role = hh.kind === 'town' ? 'guard' : 'farmer';
+    if (a.role === 'guard') a.shift = a.id % 3;
+  }
+  if (!init) { mem(S, a, 'Мне пятнадцать. Отныне я — ' + roleLabel(S, a) + '.'); }
+}
+function freshSur(S) { const used = {}; for (const h of S.hhs) if (h.members.length) used[h.sur] = 1; const free = SUR.filter(x => !used[x]); return pick(S, free.length ? free : SUR); }
+function mkFamily(S, o) {
+  const hh = mkHH(S, { home: o.home, kind: o.kind, sett: o.sett, field: o.field == null ? -1 : o.field, sur: o.sur || freshSur(S), food: 0, coins: o.coins || 10 });
+  const am = o.ageM || ri(S, 24, 50); const m = mkA(S, { sex: o.sex || 'm', age: am, role: o.role, sur: hh.sur, name: o.name || '' }); join(S, m, hh);
+  if (!o.single) {
+    const af = Math.max(19, am - ri(S, 0, 7)); const f = mkA(S, { sex: 'f', age: af, role: 'house', sur: hh.sur, name: uniqName(S, hh, 'f') }); join(S, f, hh); m.spouse = f.id; f.spouse = m.id;
+    let n = Math.min(o.kidsMax == null ? 5 : o.kidsMax, Math.max(0, Math.round((af - 19) / 4.2 + rng(S) * 2 - 0.8))); let ka = Math.min(21, af - 19);
+    for (let k = 0; k < n && ka >= 0; k++) { const sex = rng(S) < 0.5 ? 'm' : 'f'; const kid = mkA(S, { sex, age: ka, sur: hh.sur, father: m.id, mother: f.id, role: 'child', name: uniqName(S, hh, sex) }); join(S, kid, hh); m.kids.push(kid.id); f.kids.push(kid.id); if (ka >= 15) comeOfAge(S, kid, true); ka -= ri(S, 2, 4); }
+    if (o.elder && rng(S) < 0.4) { const sex = rng(S) < 0.5 ? 'm' : 'f'; const e = mkA(S, { sex, age: Math.min(76, am + ri(S, 20, 27)), sur: hh.sur, role: 'elder', widow: true, name: uniqName(S, hh, sex) }); join(S, e, hh); if (sex === 'm') m.father = e.id; else m.mother = e.id; e.kids.push(m.id); }
+  }
+  hh.food = hh.members.length * (o.kind === 'farm' ? 62 : 20);
+  return hh;
+}
+
+function populate(S) {
+  S.agents = []; S.hhs = []; S.log = []; S.sched = []; S.vacant = [];
+  // королевский двор
+  const royal = mkHH(S, { home: S.keep, kind: 'castle', sett: 0, sur: '', inst: true, coins: 60 }); S.royalHH = royal.id;
+  const king = mkA(S, { name: 'Эдмунд', sex: 'm', age: 46, role: 'king' }); join(S, king, royal); S.king = king.id; S.reign = 2;
+  const queen = mkA(S, { name: 'Элинор', sex: 'f', age: 38, role: 'queen' }); join(S, queen, royal); king.spouse = queen.id; queen.spouse = king.id;
+  const pr = mkA(S, { name: 'Генри', sex: 'm', age: 16, role: 'prince', father: king.id, mother: queen.id }); join(S, pr, royal);
+  const ps = mkA(S, { name: 'Изабелла', sex: 'f', age: 9, role: 'child', father: king.id, mother: queen.id }); join(S, ps, royal); king.kids = [pr.id, ps.id]; queen.kids = [pr.id, ps.id];
+  // казарма: рыцари и стража
+  const bar = mkHH(S, { home: S.barracks, kind: 'castle', sett: 0, sur: '', inst: true, coins: 30 }); S.barHH = bar.id;
+  [['Хью', 'де Морли', 34], ['Майлз', 'Фиц-Алан', 27]].forEach(k => { const a = mkA(S, { name: k[0], sur: k[1], sex: 'm', age: k[2], role: 'knight' }); join(S, a, bar); });
+  for (let i = 0; i < 6; i++) { const a = mkA(S, { sex: 'm', age: ri(S, 20, 41), role: 'guard', sur: pick(S, SUR), shift: i % 3 }); join(S, a, bar); }
+  // сенешаль
+  const sh = mkFamily(S, { home: S.blds.find(b => b.name === 'Дом сенешаля').id, kind: 'town', sett: 1, role: 'steward', sur: 'Бассет', name: 'Годфри', ageM: 49, kidsMax: 2, coins: 80 }); S.steward = sh.members[0];
+  // священник
+  const rec = mkHH(S, { home: S.rectory, kind: 'town', sett: 1, sur: '', inst: true, coins: 20 }); S.rectHH = rec.id; S.blds[S.rectory].hh = rec.id;
+  const priest = mkA(S, { name: 'Бенедикт', sex: 'm', age: 52, role: 'priest', traits: [] }); join(S, priest, rec); priest.traits = ['pious', 'kind']; S.priest = priest.id; rec.food = 40;
+  // ремесленники
+  mkFamily(S, { home: S.smithy, kind: 'town', sett: 1, role: 'smith', sur: 'Смит', coins: 35 });
+  mkFamily(S, { home: S.bakery, kind: 'town', sett: 1, role: 'baker', sur: 'Бейкер', coins: 30, kidsMax: 3 });
+  mkFamily(S, { home: S.mill, kind: 'town', sett: 1, role: 'miller', sur: 'Миллер', coins: 40 });
+  const tv = mkFamily(S, { home: S.tavern, kind: 'town', sett: 1, role: 'innkeeper', sur: 'Брюэр', coins: 45 }); S.tavHH = tv.id;
+  S.blds.filter(b => b.name === 'Дом купца').forEach((b, i) => mkFamily(S, { home: b.id, kind: 'town', sett: 1, role: 'merchant', sur: i ? 'Мерсер' : 'Чепмен', coins: 90, kidsMax: 3 }));
+  const mn = mkA(S, { name: 'Ален', sur: 'Сладкоголосый', sex: 'm', age: 29, role: 'minstrel' }); join(S, mn, tv); mn.traits = ['merry', 'dreamer']; mn.wk = 7.5; mn.bd2 = 22.6;
+  // деревни
+  const farm = (sett, n) => { for (let i = 0; i < n; i++) { const b = placeHouse(S, sett, 'cottage', 'Крестьянский двор'); if (!b) continue; const st = S.setts[sett]; const hh = mkFamily(S, { home: b.id, kind: 'farm', sett, role: 'farmer', elder: true }); const f = placeField(S, st.cx, st.cy, hh.id, 6, 24, false); if (f) hh.field = f.id; else { const h2 = S.hhs.find(h => h.field >= 0); if (h2) hh.field = h2.field; } } };
+  farm(2, 7); farm(3, 5); farm(4, 2);
+  for (let i = 0; i < 2; i++) { const b = placeHouse(S, 2, 'cottage', 'Двор пастуха'); if (b) mkFamily(S, { home: b.id, kind: 'herd', sett: 2, role: 'shepherd', kidsMax: 3, coins: 14 }); }
+  for (let i = 0; i < 3; i++) { const b = placeHouse(S, 4, 'hut', 'Рыбацкая хижина'); if (b) mkFamily(S, { home: b.id, kind: 'fish', sett: 4, role: 'fisher', coins: 12 }); }
+  for (let i = 0; i < 3; i++) { const b = placeHouse(S, 5, 'hut', 'Хижина дровосека', 2, 12); if (b) mkFamily(S, { home: b.id, kind: 'wood', sett: 5, role: 'woodcutter', coins: 12 }); }
+  for (const a of S.agents) { a.born = -a.age * YEARD; a.until = Math.floor(a.wk * 60) + ri(S, 0, 10); a.lastBirth = -ri(S, 5, 30); }
+  // стартовые симпатии: соседи знакомы
+  for (const a of S.agents) for (const b of S.agents) if (a.id < b.id && a.hh !== b.hh && S.hhs[a.hh].sett === S.hhs[b.hh].sett && rng(S) < 0.25) { const v = ri(S, 1, 6); a.rel[b.id] = v; b.rel[a.id] = v; }
+  S.granary = 900; S.churchStore = 120; S.treasury = 420; S.weather = 1; S.weatherTold = false;
+  log(S, 'Год ' + Y0 + ' от Рождества Христова. В Элдмире правит король Эдмунд II. Писец начинает летопись.', [king.id], 'crown');
+}
+// ---------- мысли и речи ----------
+const TH = {
+  sleep: ['…сплю и вижу тёплый хлеб.', 'Снится ярмарка и запах пирогов.', 'Сплю без задних ног.', 'Снится, будто лечу над рекой.'],
+  hungry: ['В животе урчит. Скорей бы к столу.', 'С утра маковой росинки во рту не было.', 'Похлёбки бы сейчас.'],
+  starving: ['В доме шаром покати. Чем кормить семью?', 'Голодно. Дотянуть бы до жатвы.', 'Третий день на пустой воде.'],
+  tired: ['Ноги гудят. Присесть бы.', '{Устал|Устала} как вол.', 'Глаза слипаются.'],
+  mourn: ['Без $dead дом опустел.', 'Помолюсь о душе $dead.', 'Всё вспоминаю $dead.'],
+  inlove: ['Всё думаю: что скажет $love?', 'Кажется, $love на меня смотрит.', 'Вот бы встретить у колодца… $love.'],
+  family: ['Скорей бы домой: $sp ждёт.', '$kid растёт не по дням, а по часам.', 'Лишь бы дети были сыты.'],
+  kid: ['Я рыцарь, а палка — мой меч!', 'Кто последний до колодца — тот гусь!', 'Вот вырасту — увижу море.', 'Хочу пирог с ярмарки.', 'А правда, что в лесу живёт дракон?'],
+  plow: ['Земля тяжёлая после зимы, вол еле тянет.', 'Борозда к борозде — будет и хлеб.', 'Плуг опять увяз в глине.'],
+  sow: ['Зерно — в землю, молитву — небу.', 'Сею и считаю: хватит ли семян на всю полосу?'],
+  sow_w: ['Озимые лягут под снег, а к лету встанут стеной.', 'Успеть бы отсеяться до морозов.'],
+  weed: ['Сорняк растёт быстрее ячменя.', 'Спина не разгибается, а полоса всё не кончается.'],
+  hay: ['Сено сохнет хорошо — лишь бы дождь не нагнал.', 'Коси, коса, пока роса.'],
+  reap: ['Колос нынче тяжёлый. Хватило бы рук до дождей.', 'Жатва весь год кормит.', 'Серп затупился, а полоса ещё длинная.'],
+  thresh: ['Цеп в руки — и до темноты.', 'Мякина летит, зерно остаётся.'],
+  corvee: ['Два дня в неделю на королевской земле — таков уговор.', 'Сенешаль смотрит. Работаем.', 'Свою бы полосу так пахать, как королевскую.'],
+  wood: ['Хворост на зиму сам себя не соберёт.', 'Наберу вязанку — и к очагу.'],
+  repair: ['Изгородь подгнила, надо менять колья.', 'Крышу бы перекрыть до снега.'],
+  chop: ['Дуб крепкий, топор звенит.', 'Королевский лес: руби, да знай меру.', 'Щепки летят — значит, дело идёт.'],
+  fish: ['Клюёт плохо. Видно, щука распугала.', 'Река кормит, река и забирает.', 'Ещё пяток окуней — и домой.'],
+  herd: ['Овцы разбрелись. Где же Белянка?', 'Шерсть нынче густая — к холодной зиме.'],
+  smith: ['Железо любит жар и терпение.', 'Подкова к подкове — вот и неделя прошла.', 'Сэр $knight опять заказал наконечники для копий.'],
+  bake: ['Печь растоплена ещё до заутрени.', 'Хлеб не ждёт: передержишь — сгорит.'],
+  sell: ['Свежий хлеб! Ещё тёплый!', 'Каравай за полпенни — честная цена.'],
+  mill: ['Жёрнов крутится — и слава Богу.', 'Вода высокая, мелется быстро.'],
+  carry: ['Мешок муки для пекарни. Спина помнит каждый.'],
+  innkeep: ['Эль доварен, кружки вымыты.', 'Вечером будет полно народу.'],
+  trade: ['Сукно из Фландрии, соль с побережья — подходи!', 'Торг нынче вялый.', 'За пошлину на мосту дерут втридорога.'],
+  perform: ['Спою про рыцаря и деву — это всегда берёт за душу.', 'Новая баллада почти сложилась.', 'За песню — монетку, за две — ужин.'],
+  guard: ['Тихо. Только совы да река.', 'Стой, смотри, не зевай.', 'Скорей бы смена.'],
+  patrol: ['Обход как обход. В Торнбридже спокойно.', 'На торгу глаз да глаз.'],
+  train: ['Меч должен стать продолжением руки.', 'Ещё сотня ударов по чучелу.'],
+  court: ['Тяжбы о меже, тяжбы о долгах… Править — значит слушать.', 'Казна, амбары, дороги. Всё требует решения.'],
+  inspect: ['Стены крепки. Надолго ли мир?', 'Народ должен видеть своего государя.'],
+  lady: ['Вышивка для алтарного покрова почти готова.', 'Надо раздать милостыню в воскресенье.'],
+  study: ['Латынь, счёт, Писание. Отец $priest строг.', 'Когда уже дадут настоящий меч?'],
+  teach: ['Юный ум — что воск: лепи, пока тёплый.'],
+  oversee: ['Барщина идёт. Борозду ровнее!', 'Сколько мер ляжет в амбар к Михайлову дню?'],
+  accounts: ['Пергамент, чернила, счёты. Каждая мера на учёте.', 'Свечи кончаются. И воск нынче дорог.'],
+  pray: ['Господи, даруй добрый урожай и здоровье детям.', 'Pater noster, qui es in caelis…', 'Прости нам долги наши.'],
+  mass: ['Отец $priest сегодня говорит о смирении.', 'Хор поёт — и на душе светлее.'],
+  preach: ['Паства собралась. Слово должно дойти до каждого.', 'Dominus vobiscum.'],
+  churchyard: ['Вся округа в сборе — есть с кем словом перемолвиться.', 'После мессы узнаю все новости.'],
+  tavern: ['Кружка эля после трудов — много ли надо?', 'Менестрель сегодня в ударе.', 'Ещё одну — и домой.'],
+  gather: ['У колодца всегда узнаешь, что в мире делается.', 'Постою, послушаю, о чём люди говорят.'],
+  visit: ['Давно не {заходил|заходила} к своим.', 'Гостю рады — так заведено.'],
+  rest: ['Посижу у очага.', 'Дома и стены греют.'],
+  water: ['Вода в колодце нынче студёная.', 'Два ведра на коромысле — и день начался.'],
+  garden: ['Капуста, лук, бобы — своё, не купленное.', 'Куры опять в грядки забрались.'],
+  cook: ['Похлёбка с бобами да ячменная каша.', 'Хлеб на столе — и ладно.'],
+  spin: ['Веретено крутится, нить тянется.', 'К зиме нужно сукно на всю семью.'],
+  wash: ['Вода ледяная, а бельё само не выстирается.'],
+  buy: ['Соль подорожала. Опять.', 'Сторгую мерку муки подешевле.'],
+  play: ['Я рыцарь, а палка — мой меч!', 'Кто последний до колодца — тот гусь!', 'Вот вырасту — увижу море.'],
+  help: ['Помогаю старшим. Говорят, я уже {большой|большая}.'],
+  geese: ['Гуси щиплются! Особенно серый.'],
+  sit: ['Погреюсь на солнышке. Годы уже не те.', 'При старом короле зимы были снежнее.'],
+  eat: ['Хлеб да похлёбка — и слава Богу.', 'Наконец-то к столу.'],
+  walk: ['Дорога знакомая, ноги сами несут.', 'Иду, дел невпроворот.'],
+  woo: ['Скажу всё как есть. Или завтра.', 'Сердце колотится, как у зайца.'],
+  wedding: ['Свадьба! Вся округа гуляет.', 'Совет да любовь молодым.'],
+  funeral: ['Упокой, Господи, душу $dead.', 'Вечный покой.', 'Все там будем.'],
+  bonfire: ['Костёр до неба! Иванова ночь.', 'Прыгну через огонь — на счастье.'],
+  feast: ['Столы ломятся. Раз в году можно.', 'За урожай! За короля!'],
+  archery: ['Тетива поёт. Сотня шагов — и в яблочко.', 'По воскресеньям — лук в руки. Так велит обычай.'],
+  infant: ['Агу.'], arrive: ['Говорят, здесь земля добрая. Начнём сначала.'], idle: ['Что теперь?', 'Жду, что решит судьба.'], alms: ['Кто подаёт бедному — даёт взаймы Господу.']
+};
+const TALK = ['Слыхал про волка?', 'Свадьба скоро, говорят.', 'Тесто нынче не подошло.', 'Как спина, не ломит?', 'Сено бы убрать до дождя.', 'Мельник опять обвесил.', 'Говорят, купец из Йорка едет.', 'Колокол-то как звонил!', 'Гуси у тебя знатные.', 'Заходи вечером на эль.', 'Сын-то как вырос!', 'Ну и погодка.', 'Рыба нынче идёт.', 'Оброк опять подняли?', 'Почём нынче зерно?', 'Говорят, зима будет лютой.', 'У мельника жёрнов треснул!', 'Король-то на торгу был!', 'Дай Бог здоровья.', 'Как твои?', 'Эль нынче кислый.', 'Овёс уродился.', 'Волка видели у Хартвуда.', 'Сенешаль опять считает.', 'Дождя бы.', 'Мост чинить пора.', 'Соль опять дорожает.', 'Слыхали новость?', 'А у нас кошка окотилась.', 'Храни тебя святой Освальд.'];
+const ACT = { sleep: 'спит', eat: 'ест', walk: 'идёт', plow: 'пашет', sow: 'сеет яровые', weed: 'полет', hay: 'косит сено', reap: 'жнёт', thresh: 'молотит зерно', sow_w: 'сеет озимые', corvee: 'на барщине', wood: 'собирает хворост', repair: 'чинит изгородь', chop: 'рубит лес', fish: 'рыбачит', herd: 'пасёт овец', smith: 'куёт', bake: 'печёт хлеб', sell: 'торгует хлебом', mill: 'мелет зерно', carry: 'несёт муку в пекарню', innkeep: 'хозяйничает в таверне', trade: 'торгует на площади', perform: 'поёт и играет', guard: 'на посту', patrol: 'в дозоре', train: 'упражняется с мечом', court: 'при дворе', inspect: 'обходит владения', lady: 'вышивает', study: 'учится', oversee: 'надзирает за работами', accounts: 'ведёт счёты', churchwork: 'хлопочет в церкви', pray: 'молится', mass: 'на мессе', preach: 'служит мессу', churchyard: 'у церкви', tavern: 'в таверне', gather: 'беседует с соседями', visit: 'в гостях', rest: 'отдыхает дома', water: 'набирает воду', garden: 'в огороде', cook: 'стряпает', spin: 'прядёт', wash: 'стирает на реке', buy: 'на торгу', play: 'играет', help: 'помогает старшим', geese: 'пасёт гусей', sit: 'сидит у дома', woo: 'на свидании', archery: 'стреляет из лука по мишени', wedding: 'на свадьбе', funeral: 'на похоронах', bonfire: 'у костра', feast: 'на пиру', idle: 'ждёт', infant: 'в колыбели', teach: 'учит наследника', arrive: 'обживается', alms: 'раздаёт милостыню', depart: 'уезжает' };
+const SOC = { gather: 1, churchyard: 1, buy: 1, trade: 1, water: 1, play: 1, tavern: 1, wash: 1, bonfire: 1, feast: 1, wedding: 1, visit: 1, sit: 1, perform: 1, funeral: 1, woo: 1, sell: 1, geese: 1, archery: 1 };
+const RESTA = { rest: 1, sit: 1, infant: 1, tavern: 1, eat: 1, mass: 1 };
+const HARD = { plow: 1, sow: 1, weed: 1, hay: 1, reap: 1, thresh: 1, corvee: 1, chop: 1, smith: 1, sow_w: 1, wood: 1, train: 1, mill: 1 };
+const FTASK = ['plow', 'plow', 'plow', 'sow', 'sow', 'sow', 'sow', 'weed', 'weed', 'weed', 'hay', 'hay', 'hay', 'hay', 'reap', 'reap', 'reap', 'reap', 'thresh', 'sow_w', 'thresh'];
+const YIELD = 26;
+
+function actLabel(S, a) {
+  if (a.away) return 'в отъезде'; if (a.act === 'walk') return a.wlab || 'идёт'; if (a.act === 'corvee') return 'на барщине: ' + (ACT[a.task] || 'работает');
+  if (a.act === 'court' && a.role === 'king') return 'вершит суд'; return ACT[a.act] || a.act;
+}
+function sweetheart(S, a) { if (a.spouse >= 0 || a.age < 17 || a.betro >= 0) return a.betro >= 0 ? S.agents[a.betro] : null; let best = null, bv = 6; for (const k in a.rel) { const v = a.rel[k]; if (v > bv) { const o = S.agents[k]; if (o && eligible(S, a, o, 17)) { bv = v; best = o; } } } return best; }
+function tpl(S, a, s) {
+  s = s.replace(/\{([^|}]*)\|([^}]*)\}/g, (m, x, y) => a.sex === 'm' ? x : y); if (s.indexOf('$') < 0) return s; let ok = true;
+  s = s.replace(/\$(\w+)/g, (m, k) => {
+    let o = null;
+    if (k === 'sp') o = S.agents[a.spouse]; else if (k === 'love') o = sweetheart(S, a); else if (k === 'dead') o = S.agents[a.griefFor]; else if (k === 'priest') o = S.agents[S.priest]; else if (k === 'king') o = S.agents[S.king];
+    else if (k === 'kid') { const ks = a.kids.map(i => S.agents[i]).filter(x => x.alive && x.age < 15); o = ks[ks.length - 1]; } else if (k === 'knight') o = S.agents.find(x => x.alive && x.role === 'knight');
+    if (!o || (!o.alive && k !== 'dead')) { ok = false; return ''; } return k === 'dead' ? nameGen(o) : o.name;
+  });
+  return ok ? s : null;
+}
+function think(S, a) {
+  let pool = TH[a.act] || TH.idle; const r = rng(S), day = Math.floor(S.t / DAY);
+  if (a.age < 3) return 'Агу.';
+  if (a.age < 8 && a.act !== 'sleep') pool = TH.kid;
+  else if (a.act !== 'sleep') { if (a.sat < 12 && r < 0.6) pool = TH.starving; else if (a.sat < 30 && r < 0.4) pool = TH.hungry; else if (a.rest < 18 && r < 0.4) pool = TH.tired; else if (day - a.grief < 6 && r < 0.4) pool = TH.mourn; else if (a.spouse < 0 && a.age >= 17 && r < 0.2) pool = TH.inlove; else if (r > 0.9 && a.spouse >= 0) pool = TH.family; }
+  for (let k = 0; k < 4; k++) { const s = tpl(S, a, pick(S, pool)); if (s) return s; pool = TH[a.act] || TH.idle; }
+  return 'День как день.';
+}
+
+// ---------- движение и занятия ----------
+const dayOf = S => Math.floor(S.t / DAY);
+const homeB = (S, a) => S.blds[a.home];
+function near(S, x, y, r) { for (let k = 0; k < 14; k++) { const nx = x + ri(S, -r, r), ny = y + ri(S, -r, r); if (inb(nx, ny) && S.reach[idx(nx, ny)] && WALKC[S.tt[idx(nx, ny)]] > 0) return [nx, ny]; } return [x, y]; }
+function arrive(S, a) {
+  const q = a.q; a.path = null; if (!q) { a.act = 'idle'; a.until = S.t + 5; return; }
+  a.act = q.act; a.until = q.endAt != null ? Math.max(S.t + 5, q.endAt) : S.t + q.dur; a.inside = !!q.inside; a.bld = q.bld == null ? -1 : q.bld; a.fld = q.fld == null ? -1 : q.fld; a.task = q.task || ''; a.q = null;
+  if (a.act === 'mass') a.fl |= 32;
+  a.thought = think(S, a);
+}
+function go(S, a, x, y, act, dur, o) {
+  a.q = Object.assign({ act, dur, x, y }, o || {}); a.inside = false; a.bld = -1; a.wlab = (o && o.wlab) || '';
+  const sx = Math.floor(a.x), sy = Math.floor(a.y);
+  if (sx === x && sy === y) { arrive(S, a); return true; }
+  const p = findPath(S, sx, sy, x, y, 0);
+  if (!p) { S.dbgFail = (S.dbgFail || 0) + 1; a.x = x + 0.5; a.y = y + 0.5; arrive(S, a); return true; }
+  a.path = p; a.pi = 0; a.act = 'walk'; a.until = 1e12; return true;
+}
+function goB(S, a, b, act, dur, o) { o = o || {}; o.bld = b.id; if (o.inside === undefined) o.inside = true; return go(S, a, b.dx, b.dy, act, dur, o); }
+function nextWake(S, a) { const d0 = dayOf(S) * DAY, m = S.t - d0, w = Math.floor(a.wk * 60); return m < w ? d0 + w : d0 + DAY + w; }
+function eat(S, a, bit) { const b = homeB(S, a); a.mealBit = bit; if (bit === 2 && Math.hypot(a.x - b.dx, a.y - b.dy) > 20) return go(S, a, Math.floor(a.x), Math.floor(a.y), 'eat', 20, {}); return goB(S, a, b, 'eat', 25); }
+function consume(S, a) {
+  const hh = S.hhs[a.hh]; let ok = false;
+  if (hh.kind === 'castle') { if (S.granary >= 1) { S.granary -= 1; ok = true; } } else if (hh.food >= 1) { hh.food -= 1; ok = true; } else if (a.id === S.priest && S.churchStore >= 1) { S.churchStore -= 1; ok = true; }
+  a.sat = Math.min(100, a.sat + (ok ? 32 : 4)); a.fl |= (a.mealBit || 0); a.lastEat = S.t;
+}
+function harvest(S, a, f) {
+  if (!f || f.left <= 0) return; const doy = dayOf(S) % YEARD; if (doy < 14 || doy > 20) return;
+  const tiles = f.w * f.h * 2 / 3, q = S.weather * Math.max(0.6, Math.min(1.1, f.work / (f.dem ? 90 : 42)));
+  const part = Math.min(f.left, f.dem ? 1 / 40 : 1 / 18); f.left -= part; const gross = tiles * YIELD * q * part;
+  if (f.dem) { S.granary += gross; S.harv.dem += gross; } else { const hh = S.hhs[a.hh]; hh.food += gross * 0.7; S.granary += gross * 0.2; S.churchStore += gross * 0.1; S.harv.rent += gross * 0.2; S.harv.tithe += gross * 0.1; S.harv.own += gross * 0.7; }
+}
+function buy(S, hh) {
+  const n = hh.members.length; const need = n * 14 - hh.food;
+  if (need > 0 && hh.coins >= 1) { const c = Math.min(Math.floor(hh.coins), Math.ceil(need / 4)); hh.coins -= c; hh.food += c * 4; S.treasury += c * 0.1; }
+  if (hh.kind === 'farm' && hh.food > n * 95) { const ex = hh.food - n * 95; hh.food -= ex; hh.coins += ex / 5; }
+}
+function woo(S, a) { const l = sweetheart(S, a); if (!l || l.inside || !l.alive) return; if (Math.hypot(l.x - a.x, l.y - a.y) < 5) { a.rel[l.id] = (a.rel[l.id] || 0) + 3; l.rel[a.id] = (l.rel[a.id] || 0) + 3; S.fx.push({ k: 'say', id: a.id, text: '♥' }); } }
+function finish(S, a) {
+  const hh = S.hhs[a.hh];
+  switch (a.act) {
+    case 'eat': consume(S, a); break;
+    case 'plow': case 'sow': case 'weed': case 'hay': case 'sow_w': { const f = S.fields[a.fld]; if (f) f.work += 1; break; }
+    case 'reap': harvest(S, a, S.fields[a.fld]); break;
+    case 'corvee': { const f = S.fields[a.fld]; if (f) { if (a.task === 'reap') harvest(S, a, f); else f.work += 1; } break; }
+    case 'chop': hh.wood += 2; hh.coins += 0.8; break;
+    case 'wood': hh.wood += 1; break;
+    case 'fish': { hh.food += dayOf(S) % YEARD >= 21 ? ri(S, 0, 3) : ri(S, 2, 5); if (hh.food > hh.members.length * 28) { hh.food -= 8; hh.coins += 2; } break; }
+    case 'herd': hh.food += 1.5; hh.coins += 0.3; break;
+    case 'garden': hh.food += 1.5; break; case 'geese': hh.food += 0.5; break;
+    case 'smith': hh.coins += 1.4; break; case 'bake': hh.coins += 0.6; hh.food += 1; break; case 'sell': hh.coins += 1; break; case 'mill': hh.coins += 1; hh.food += 0.6; break;
+    case 'trade': hh.coins += 1.2; break; case 'innkeep': hh.coins += 0.4; hh.food += 0.8; break; case 'perform': hh.coins += 0.5; break;
+    case 'buy': buy(S, hh); break;
+    case 'mass': a.pie = Math.min(100, a.pie + 12); break;
+    case 'woo': woo(S, a); break;
+    case 'depart': a.away = true; a.inside = true; a.until = S.t + DAY * 2 + ri(S, 0, 700); log(S, cap(full(a)) + ' ' + G(a, 'отбыл', 'отбыла') + ' с товаром в сторону ' + pick(S, FROM) + '.', [a.id], 'road'); break;
+  }
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+function fieldWork(S, a, c, helper) {
+  const hh = S.hhs[a.hh], b = homeB(S, a);
+  if (c.season === 3) { const r = rng(S); if (r < 0.4) { const sp = pick(S, S.spots.wood); if (Math.hypot(sp[0] - a.x, sp[1] - a.y) < 45) return go(S, a, sp[0], sp[1], 'wood', ri(S, 50, 80), {}); } if (r < 0.75) { const p = near(S, b.dx, b.dy, 2); return go(S, a, p[0], p[1], 'repair', ri(S, 40, 70), {}); } return goB(S, a, b, 'rest', 60); }
+  let task = FTASK[c.doy] || 'weed'; const corvee = (c.wd === 1 || c.wd === 3) && !helper && S.demesne.length > 0;
+  const f = corvee ? S.fields[S.demesne[(a.hh + c.day) % S.demesne.length]] : S.fields[hh.field]; if (!f) return false;
+  if (task === 'reap' && f.left <= 0) task = 'thresh';
+  if (task === 'thresh' && !corvee) { const p = near(S, b.dx, b.dy, 2); return go(S, a, p[0], p[1], 'thresh', ri(S, 50, 80), {}); }
+  const tx = f.x + ri(S, 0, f.w - 1), ty = f.y + ri(S, 0, f.h - 1);
+  return go(S, a, tx, ty, corvee ? 'corvee' : task, ri(S, 50, 85), { fld: f.id, task });
+}
+const WORK = {
+  farmer: (S, a, c) => fieldWork(S, a, c, false),
+  woodcutter(S, a, c) { const sp = pick(S, S.spots.wood); return go(S, a, sp[0], sp[1], 'chop', ri(S, 60, 95), {}); },
+  fisher(S, a, c) { if (c.season === 3 && rng(S) < 0.45) { const b = homeB(S, a), p = near(S, b.dx, b.dy, 2); return go(S, a, p[0], p[1], 'repair', ri(S, 40, 70), {}); } let sp = pick(S, S.spots.fish); for (let k = 0; k < 4 && Math.hypot(sp[0] - a.x, sp[1] - a.y) > 40; k++) sp = pick(S, S.spots.fish); return go(S, a, sp[0], sp[1], 'fish', ri(S, 60, 100), {}); },
+  shepherd(S, a, c) { const p = S.pasture; return go(S, a, p.x + ri(S, 0, p.w - 1), p.y + ri(S, 0, p.h - 1), 'herd', ri(S, 60, 100), {}); },
+  smith(S, a, c) { return goB(S, a, homeB(S, a), 'smith', ri(S, 50, 90), { inside: rng(S) < 0.35 }); },
+  baker(S, a, c) { return c.hr < 10 ? goB(S, a, homeB(S, a), 'bake', ri(S, 60, 90)) : goB(S, a, homeB(S, a), 'sell', ri(S, 60, 100), { inside: false }); },
+  miller(S, a, c) { if (c.hr >= 9 && c.hr < 11.5 && !(a.fl & 128)) { a.fl |= 128; return goB(S, a, S.blds[S.bakery], 'carry', 10, { inside: false, wlab: 'несёт муку в пекарню' }); } return goB(S, a, homeB(S, a), 'mill', ri(S, 60, 90), { inside: rng(S) < 0.5 }); },
+  merchant(S, a, c) { if (c.wd === 0 && c.season !== 3 && c.hr < 9 && a.age >= 24 && !(a.fl & 128) && (a.fl |= 128) && rng(S) < 0.3) { let e = S.edges[0]; return go(S, a, e[0], e[1], 'depart', 1, { wlab: 'уезжает с товаром' }); } const st = S.spots.stall[a.hh % 4]; return go(S, a, st[0], st[1], 'trade', ri(S, 80, 120), {}); },
+  innkeeper(S, a, c) { if (c.hr >= 9 && c.hr < 22.6) return goB(S, a, S.blds[S.tavern], 'innkeep', 90); if (c.hr < 9 && !(a.fl & 8)) { a.fl |= 8; const w = S.setts[1].well; return go(S, a, w[0], w[1], 'water', 12, {}); } return false; },
+  minstrel(S, a, c) {
+    if (c.hr >= 10 && c.hr < 16) { const p = c.wd === 1 ? pick(S, S.setts[2].gather) : c.wd === 3 ? pick(S, S.spots.yard) : c.wd === 4 ? pick(S, S.setts[3].gather) : pick(S, S.spots.square); return go(S, a, p[0], p[1], 'perform', ri(S, 70, 110), { wlab: 'бродит с лютней' }); }
+    if (c.hr >= 18.3 && c.hr < 22.2) return goB(S, a, S.blds[S.tavern], 'perform', 0, { endAt: c.d0 + 1335 }); return false;
+  },
+  guard(S, a, c) {
+    if (a.shift === 0 && c.hr >= 6 && c.hr < 18.5) { const p = S.spots.gate[a.id % 2]; return go(S, a, p[0], p[1], 'guard', ri(S, 100, 140), {}); }
+    if (a.shift === 1 && c.hr >= 6.5 && c.hr < 18.5) { const r = S.routes.town, p = r[a.wp % r.length]; a.wp++; return go(S, a, p[0], p[1], 'patrol', ri(S, 4, 12), { wlab: 'в дозоре' }); }
+    return false;
+  },
+  knight(S, a, c) {
+    if (c.wd === 6) return false;
+    if (c.hr >= 6.5 && c.hr < 9) { const p = pick(S, S.spots.yard); return go(S, a, p[0], p[1], 'train', ri(S, 40, 70), {}); }
+    if (c.hr >= 9 && c.hr < 11.5) return goB(S, a, S.blds[S.keep], 'court', 0, { endAt: c.d0 + 690 });
+    if (c.hr >= 13 && c.hr < 17) { const r = S.routes.far, p = r[a.wp % r.length]; a.wp++; return go(S, a, p[0], p[1], 'patrol', ri(S, 5, 15), { wlab: 'объезжает округу' }); }
+    return false;
+  },
+  king(S, a, c) {
+    const keep = S.blds[S.keep];
+    if (c.hr < 7.2) return goB(S, a, keep, 'pray', 30);
+    if (c.wd === 6) return false;
+    if (c.hr >= 8.5 && c.hr < 11.5) return goB(S, a, keep, 'court', 0, { endAt: c.d0 + 690 });
+    if (c.hr >= 13 && c.hr < 15) { const r = rng(S); if (r < 0.45) { const p = pick(S, S.spots.yard); return go(S, a, p[0], p[1], 'inspect', ri(S, 25, 40), { wlab: 'обходит стены' }); } if (r < 0.8 && (c.wd === 2 || c.wd === 5)) { const p = pick(S, S.spots.square); return go(S, a, p[0], p[1], 'inspect', ri(S, 40, 60), { wlab: 'идёт в город' }); } return goB(S, a, keep, 'accounts', 60); }
+    if (c.hr >= 15 && c.hr < 17.5) return goB(S, a, keep, 'court', 60);
+    return false;
+  },
+  queen(S, a, c) {
+    const keep = S.blds[S.keep];
+    if (c.wd === 6) return false;
+    if (c.hr >= 8.5 && c.hr < 11.5) return goB(S, a, keep, 'lady', ri(S, 60, 90));
+    if (c.hr >= 13 && c.hr < 15) { const p = pick(S, S.spots.yard); return go(S, a, p[0], p[1], 'gather', ri(S, 30, 50), { wlab: 'гуляет по двору' }); }
+    if (c.hr >= 15 && c.hr < 17) return c.wd === 2 ? goB(S, a, S.blds[S.churchB], 'pray', 40) : goB(S, a, keep, 'lady', 60);
+    return false;
+  },
+  prince(S, a, c) {
+    if (c.wd === 6) return false; const keep = S.blds[S.keep];
+    if (c.hr >= 6.5 && c.hr < 9) { const p = pick(S, S.spots.yard); return go(S, a, p[0], p[1], 'train', ri(S, 40, 70), {}); }
+    if (c.hr >= 9 && c.hr < 11.5) return goB(S, a, keep, c.wd % 2 === 0 ? 'study' : 'court', 0, { endAt: c.d0 + 690 });
+    if (c.hr >= 13 && c.hr < 16.5) { if (a.age >= 16 && rng(S) < 0.5) { const r = S.routes.far, p = r[a.wp % r.length]; a.wp++; return go(S, a, p[0], p[1], 'patrol', ri(S, 5, 15), { wlab: 'объезжает округу' }); } const p = pick(S, S.spots.yard); return go(S, a, p[0], p[1], 'train', ri(S, 40, 70), {}); }
+    return false;
+  },
+  princess(S, a, c) { return WORK.queen(S, a, c); },
+  steward(S, a, c) {
+    if (c.wd === 6) return false;
+    if (c.hr >= 7 && c.hr < 11.5) return goB(S, a, S.blds[S.keep], 'accounts', 80);
+    if (c.hr >= 13 && c.hr < 17) { if ((c.wd === 1 || c.wd === 3) && c.season < 3 && S.demesne.length) { const f = S.fields[S.demesne[c.day % S.demesne.length]]; const p = near(S, f.x + (f.w >> 1), f.y + (f.h >> 1), 3); return go(S, a, p[0], p[1], 'oversee', ri(S, 70, 100), {}); } return goB(S, a, S.blds[S.granaryB], 'accounts', 60); }
+    return false;
+  },
+  priest(S, a, c) {
+    const ch = S.blds[S.churchB];
+    if (c.hr < 6.8) return goB(S, a, ch, 'pray', 0, { endAt: c.d0 + 408 });
+    if (c.wd === 6) return false;
+    const visit = () => { const hs = S.hhs.filter(h => h.members.length && !h.inst && h.sett === 1 || h.members.some(i => S.agents[i].age > 60)); const h = pick(S, hs.length ? hs : S.hhs); const b = S.blds[h.home]; return go(S, a, b.dx, b.dy, 'visit', ri(S, 30, 45), { inside: true, bld: b.id, wlab: 'идёт навестить прихожан' }); };
+    if (c.hr >= 7.3 && c.hr < 11.5) return rng(S) < 0.35 ? visit() : goB(S, a, ch, 'churchwork', ri(S, 50, 80));
+    if (c.hr >= 13 && c.hr < 16) { if (c.wd === 0 || c.wd === 2) return goB(S, a, S.blds[S.keep], 'teach', 90); if (rng(S) < 0.5) { const b = homeB(S, a), p = near(S, b.dx, b.dy, 2); return go(S, a, p[0], p[1], 'garden', ri(S, 40, 60), {}); } return visit(); }
+    if (c.hr >= 16.6 && c.hr < 18.1) return goB(S, a, ch, 'preach', 0, { endAt: c.d0 + 1092 });
+    return false;
+  },
+  elder(S, a, c) {
+    if (c.hr < 8 || c.hr >= 18) return false; const b = homeB(S, a), r = rng(S);
+    if (r < 0.4 && c.season < 3) { const p = near(S, b.dx, b.dy, 1); return go(S, a, p[0], p[1], 'sit', ri(S, 50, 90), {}); }
+    if (r < 0.55) return a.sex === 'f' ? goB(S, a, b, 'spin', ri(S, 50, 80)) : go(S, a, b.dx, b.dy, 'repair', ri(S, 30, 50), {});
+    if (r < 0.7 && Math.hypot(a.x - 47, a.y - 52) < 32) return goB(S, a, S.blds[S.churchB], 'pray', ri(S, 30, 45));
+    return goB(S, a, b, 'rest', ri(S, 50, 80));
+  },
+  child(S, a, c) {
+    const hh = S.hhs[a.hh], b = homeB(S, a), st = S.setts[hh.sett];
+    if (hh.id === S.royalHH) { if (a.age >= 7 && c.hr >= 9 && c.hr < 11.5 && c.wd % 2 === 0) return goB(S, a, b, 'study', 0, { endAt: c.d0 + 690 }); if (c.hr >= 8 && c.hr < 18) { const p = pick(S, S.spots.yard); return go(S, a, p[0], p[1], 'play', ri(S, 30, 60), {}); } return false; }
+    if (a.age < 7) { if (c.hr >= 8 && c.hr < 18.5 && rng(S) < 0.75) { const p = near(S, b.dx, b.dy, 3); return go(S, a, p[0], p[1], 'play', ri(S, 30, 60), {}); } return false; }
+    if (c.wd !== 6 && c.hr >= 6.5 && c.hr < 11.5) {
+      const r = rng(S);
+      if (r < 0.2) return go(S, a, st.well[0], st.well[1], 'water', ri(S, 8, 15), {});
+      if (r < 0.45 && hh.kind === 'farm') { const p = near(S, b.dx, b.dy, 4); return go(S, a, p[0], p[1], 'geese', ri(S, 40, 70), {}); }
+      if (r < 0.85) { const par = S.agents[a.sex === 'm' ? a.father : a.mother]; if (par && par.alive && !par.inside && !par.away && par.act !== 'walk' && Math.hypot(par.x - a.x, par.y - a.y) < 40) { const p = near(S, Math.floor(par.x), Math.floor(par.y), 1); return go(S, a, p[0], p[1], 'help', ri(S, 50, 80), {}); } }
+    }
+    if (c.hr >= 8 && c.hr < 18.5) { const p = pick(S, st.gather); return go(S, a, p[0], p[1], 'play', ri(S, 40, 70), {}); }
+    return false;
+  },
+  house(S, a, c) {
+    const hh = S.hhs[a.hh], b = homeB(S, a), st = S.setts[hh.sett];
+    if (hh.kind === 'castle') return WORK.queen(S, a, c);
+    if (!(a.fl & 8) && c.hr < 9.5) { a.fl |= 8; return go(S, a, st.well[0], st.well[1], 'water', ri(S, 8, 16), {}); }
+    if (c.wd === 5 && hh.mkt !== c.day && c.hr >= 7.5 && c.hr < 12) { hh.mkt = c.day; const p = pick(S, S.spots.square); return go(S, a, p[0], p[1], 'buy', ri(S, 40, 80), { wlab: 'идёт на торг' }); }
+    if (hh.home === S.tavern) return goB(S, a, b, 'innkeep', ri(S, 60, 90));
+    if (hh.kind !== 'farm' && hh.food < hh.members.length * 6 && hh.coins >= 2 && hh.mkt !== c.day) { hh.mkt = c.day; const p = pick(S, S.spots.square); return go(S, a, p[0], p[1], 'buy', ri(S, 30, 50), { wlab: 'идёт за припасами' }); }
+    if (hh.kind === 'farm' && c.season < 3 && c.hr >= 13 && hh.field >= 0) return fieldWork(S, a, c, true);
+    const r = rng(S);
+    if (r < 0.3 && c.season < 3) { const p = near(S, b.dx, b.dy, 2); return go(S, a, p[0], p[1], 'garden', ri(S, 40, 70), {}); }
+    if (r < 0.45 && st.wash && c.season < 3) return go(S, a, st.wash[0], st.wash[1], 'wash', ri(S, 40, 60), { wlab: 'несёт бельё к реке' });
+    if (r < 0.72) return goB(S, a, b, 'spin', ri(S, 50, 90));
+    return goB(S, a, b, 'cook', ri(S, 40, 60));
+  }
+};
+const ALWAYS = { guard: 1, king: 1, queen: 1, priest: 1, innkeeper: 1, minstrel: 1, knight: 1, steward: 1, child: 1, elder: 1, prince: 1, princess: 1 };
+
+function leisure(S, a, c) {
+  const hh = S.hhs[a.hh], st = S.setts[hh.sett], b = homeB(S, a), adult = a.age >= 15, royal = hh.id === S.royalHH, opts = [];
+  const tav = S.blds[S.tavern], ch = S.blds[S.churchB], dT = Math.hypot(a.x - tav.dx, a.y - tav.dy), dC = Math.hypot(a.x - ch.dx, a.y - ch.dy);
+  if (a.age < 15) { opts.push(['play', c.hr < 19 ? 4 : 0.2], ['rest', 1.5]); }
+  else {
+    if (!royal && c.hr >= 16 && c.hr < 21.3 && hh.coins >= 1 && dT < 55 && a.role !== 'priest') opts.push(['tavern', (a.sex === 'm' ? 2 : 0.4) + (60 - a.soc) / 15 + (has(a, 'merry') ? 3 : 0) - (dT > 30 ? 1.5 : 0)]);
+    if (c.hr < 19.5 && dC < 50) opts.push(['pray', 0.3 + (55 - a.pie) / 14 + (has(a, 'pious') ? 2.5 : 0) + (c.hr >= 16.6 && c.hr < 18 ? 1.2 : 0)]);
+    opts.push(['gather', 1.6 + (60 - a.soc) / 18]); if (!royal) opts.push(['visit', 0.6]);
+    if (c.wd === 6 && a.sex === 'm' && a.age < 60 && c.hr >= 12.5 && c.hr < 18 && c.season < 3 && a.role !== 'priest') opts.push(['archery', 2.6]);
+    opts.push(['rest', 1.2 + (50 - a.rest) / 8 + (c.hr > 20 ? 2 : 0)]);
+    if (a.spouse < 0 && sweetheart(S, a)) opts.push(['woo', 3]);
+  }
+  let tot = 0; for (const o of opts) { o[1] = Math.max(0.05, o[1]); tot += o[1]; } let r = rng(S) * tot, ch2 = opts[0][0]; for (const o of opts) { r -= o[1]; if (r <= 0) { ch2 = o[0]; break; } }
+  switch (ch2) {
+    case 'tavern': { hh.coins -= 1; const th = S.hhs[S.blds[S.tavern].hh]; if (th) th.coins += 0.6; return goB(S, a, tav, 'tavern', ri(S, 50, 110), { wlab: 'идёт в таверну' }); }
+    case 'pray': return goB(S, a, ch, 'pray', ri(S, 25, 45), { wlab: 'идёт в церковь' });
+    case 'archery': { const p = pick(S, st.gather); return go(S, a, p[0], p[1], 'archery', ri(S, 40, 80), {}); }
+    case 'gather': { const p = pick(S, st.gather); return go(S, a, p[0], p[1], 'gather', ri(S, 30, 70), {}); }
+    case 'visit': { const cand = []; for (const id of a.kids) cand.push(id); if (a.father >= 0) cand.push(a.father); if (a.mother >= 0) cand.push(a.mother); let bf = -1, bv = 4; for (const k in a.rel) if (a.rel[k] > bv) { bv = a.rel[k]; bf = +k; } if (bf >= 0) cand.push(bf);
+      const ok = cand.map(i => S.agents[i]).filter(o => o && o.alive && o.hh !== a.hh && !o.away); if (ok.length) { const o = pick(S, ok), b2 = S.blds[o.home]; if (Math.hypot(b2.dx - a.x, b2.dy - a.y) < 45) return go(S, a, b2.dx, b2.dy, 'visit', ri(S, 30, 60), { inside: true, bld: b2.id, wlab: 'идёт в гости' }); }
+      const p = pick(S, st.gather); return go(S, a, p[0], p[1], 'gather', ri(S, 30, 60), {}); }
+    case 'woo': { const l = sweetheart(S, a); if (l && !l.inside && !l.away && Math.hypot(l.x - a.x, l.y - a.y) < 40) { const p = near(S, Math.floor(l.x), Math.floor(l.y), 1); return go(S, a, p[0], p[1], 'woo', ri(S, 20, 40), { wlab: 'спешит на свидание' }); } const w = st.well; return go(S, a, w[0], w[1], 'gather', ri(S, 20, 40), {}); }
+    case 'play': { const p = rng(S) < 0.5 ? pick(S, st.gather) : near(S, b.dx, b.dy, 3); return go(S, a, p[0], p[1], 'play', ri(S, 30, 60), {}); }
+    default: if (c.hr > 8 && c.hr < 19 && c.season < 3 && rng(S) < 0.35) { const p = near(S, b.dx, b.dy, 1); return go(S, a, p[0], p[1], 'sit', ri(S, 30, 60), {}); } return goB(S, a, b, 'rest', ri(S, 40, 80));
+  }
+}
+function attends(S, a, ev) { if (a.age < 3 || a.away || a.ctl) return false; if (Array.isArray(ev.who)) return ev.who.indexOf(a.id) >= 0; if (a.role === 'guard' && a.shift !== 1) return false; if (ev.who === 'town') return S.hhs[a.hh].sett <= 1; return true; }
+
+function decide(S, a) {
+  const day = dayOf(S), m = S.t % DAY, hr = m / 60, wd = day % 7, doy = day % YEARD, season = (doy / 7) | 0, d0 = day * DAY;
+  const c = { day, m, hr, wd, doy, season, d0 };
+  if (a.age < 3) return goB(S, a, homeB(S, a), 'infant', 180);
+  for (const ev of S.sched) {
+    if (ev.day !== day || ev.done || hr < ev.h0 - ev.lead || hr >= ev.h1 - 0.15 || !attends(S, a, ev)) continue;
+    if (Math.hypot(a.x - ev.x, a.y - ev.y) / SPEED > ev.h1 * 60 - m - 10) continue;
+    const p = near(S, ev.x, ev.y, ev.r || 2); return go(S, a, p[0], p[1], ev.kind, 0, { endAt: d0 + Math.round(ev.h1 * 60), wlab: ev.wlab || '' });
+  }
+  const nightG = a.role === 'guard' && a.shift === 2;
+  if (nightG) { if (hr >= 20.5 || hr < 5.5) { const p = rng(S) < 0.5 ? pick(S, S.spots.gate) : pick(S, S.spots.yard); return go(S, a, p[0], p[1], 'guard', ri(S, 60, 120), { wlab: 'ночной обход' }); } if (hr >= 7.5 && hr < 14.5) return goB(S, a, homeB(S, a), 'sleep', 0, { endAt: d0 + 870 }); }
+  else if (hr >= a.bd2 || m < Math.floor(a.wk * 60)) return goB(S, a, homeB(S, a), 'sleep', 0, { endAt: nextWake(S, a) });
+  const bit = hr < 10 ? 1 : hr < 15.5 ? 2 : 4;
+  const inMeal = hr < a.wk + 2.2 || (hr >= 11.5 && hr < 13.3) || (hr >= 18.3 && hr < 20.6);
+  if ((inMeal && !(a.fl & bit)) || (a.sat < 22 && S.t - a.lastEat > 200)) return eat(S, a, bit);
+  if (wd === 6 && !(a.role === 'guard' && a.shift === 0)) {
+    const ch = S.blds[S.churchB];
+    if (a.role === 'priest') { if (hr >= 7.3 && hr < 10.7) return goB(S, a, ch, 'preach', 0, { endAt: d0 + 645 }); }
+    else if (!(a.fl & 32)) {
+      if (hr >= 7.1 && hr < 10.5) { const eta = m + Math.hypot(a.x - ch.dx, a.y - ch.dy) / SPEED * 1.25; if (hr < 9.5 && eta < 560) { const p = pick(S, S.spots.church); return go(S, a, p[0], p[1], 'churchyard', 0, { endAt: d0 + 570, wlab: 'идёт к мессе' }); } if (eta < 632) return goB(S, a, ch, 'mass', 0, { endAt: d0 + 645, wlab: 'идёт к мессе' }); a.fl |= 32; }
+    } else if (hr >= 10.7 && hr < 11.5 && !(a.fl & 64)) { a.fl |= 64; const p = pick(S, S.spots.church); return go(S, a, p[0], p[1], 'churchyard', ri(S, 20, 45), {}); }
+  }
+  const wOn = season === 3 ? (hr >= 8 && hr < 11.5) || (hr >= 13 && hr < 16.5) : (hr >= 6.3 && hr < 11.5) || (hr >= 13 && hr < 18);
+  const key = a.age < 15 ? 'child' : a.role, fn = WORK[key];
+  if (fn && (ALWAYS[key] || (wOn && wd !== 6))) { if (fn(S, a, c)) return true; }
+  return leisure(S, a, c);
+}
+
+function stepAgent(S, a) {
+  if (a.away) { if (S.t >= a.until) { a.away = false; a.inside = false; const hh = S.hhs[a.hh]; hh.coins += ri(S, 10, 22); log(S, cap(full(a)) + ' ' + G(a, 'вернулся', 'вернулась') + ' из поездки с барышом и новостями.', [a.id], 'road'); decide(S, a); } return; }
+  const act = a.act;
+  if (a.age < 3) a.sat = 70; a.sat -= 0.055; if (a.sat <= 0) { a.sat = 0; a.hp -= 0.012; if (a.hp <= 0) { die(S, a, 'от голода'); return; } } else if (a.hp < 100 && a.sat > 40) a.hp += 0.004;
+  if (act === 'sleep') a.rest += 0.21; else if (RESTA[act]) a.rest += 0.04; else a.rest -= HARD[act] ? 0.075 : 0.05;
+  if (a.rest > 100) a.rest = 100; else if (a.rest < 0) a.rest = 0;
+  a.soc += SOC[act] ? 0.07 : -0.03; if (a.soc < 0) a.soc = 0; else if (a.soc > 100) a.soc = 100;
+  a.pie += (act === 'pray' || act === 'mass' || act === 'preach') ? 0.22 : -0.012; if (a.pie < 0) a.pie = 0; else if (a.pie > 100) a.pie = 100;
+  if (a.path) {
+    let sp = SPEED * (a.age < 7 ? 0.6 : a.age < 13 ? 0.85 : a.age > 65 ? 0.65 : 1) * (a.hp < 50 ? 0.7 : 1);
+    const tcur = S.tt[idx(Math.floor(a.x), Math.floor(a.y))]; if (tcur === T.ROAD || tcur === T.SQUARE || tcur === T.BRIDGE) sp *= 1.2;
+    while (sp > 0 && a.path) {
+      const ti = a.path[a.pi], tx = (ti % W) + 0.5, ty = ((ti / W) | 0) + 0.5, dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
+      if (d > 0.001) a.dir = Math.atan2(dy, dx);
+      if (d <= sp) { a.x = tx; a.y = ty; sp -= d; a.pi++; if (a.pi >= a.path.length) { arrive(S, a); } } else { a.x += dx / d * sp; a.y += dy / d * sp; sp = 0; }
+    }
+  } else if (S.t >= a.until) {
+    finish(S, a); if (!a.alive || a.away) return;
+    if (a.ctl) { a.act = 'idle'; a.inside = false; a.until = S.t + 30; a.thought = think(S, a); } else decide(S, a);
+  }
+}
+
+// ---------- общение ----------
+function eligible(S, m, f, minAge) {
+  const A = minAge || 18; if (!m.alive || !f.alive || m.sex === f.sex || m.spouse >= 0 || f.spouse >= 0 || m.age < A || f.age < A || m.age > 60 || f.age > 52 || Math.abs(m.age - f.age) > 15) return false;
+  const NO = { priest: 1, king: 1, queen: 1, prince: 1, princess: 1 }; if (NO[m.role] || NO[f.role]) return false;
+  if (m.betro >= 0 && m.betro !== f.id) return false; if (f.betro >= 0 && f.betro !== m.id) return false;
+  const anc = x => { const s = [x.id]; for (const p of [x.father, x.mother]) if (p >= 0) { s.push(p); const pp = S.agents[p]; if (pp.father >= 0) s.push(pp.father); if (pp.mother >= 0) s.push(pp.mother); } return s; };
+  const am = anc(m), af = anc(f); for (const i of am) if (af.indexOf(i) >= 0) return false; return true;
+}
+function talk(S, a, b, loud) {
+  let d = 1 + rng(S) * 2; if (has(a, 'kind') || has(b, 'kind')) d += 0.7; if (has(a, 'merry') || has(b, 'merry')) d += 0.5; if (has(a, 'shy') && has(b, 'shy')) d -= 0.5;
+  let quarrel = false; if ((has(a, 'grumpy') || has(b, 'grumpy')) && rng(S) < 0.1) { d = -3; quarrel = true; }
+  if (a.sex !== b.sex && a.spouse < 0 && b.spouse < 0 && a.age >= 17 && b.age >= 17) d *= 1.6;
+  a.rel[b.id] = (a.rel[b.id] || 0) + d; b.rel[a.id] = (b.rel[a.id] || 0) + d; a.soc = Math.min(100, a.soc + 5); b.soc = Math.min(100, b.soc + 5);
+  const line = quarrel ? pick(S, ['Да что ты понимаешь!', 'Не твоего ума дело!', 'Тьфу на тебя!']) : (a.age < 12 ? pick(S, ['Догоняй!', 'Чур, я рыцарь!', 'А спорим?', 'Смотри, жук!']) : pick(S, TALK));
+  if (!a.inside || loud) S.fx.push({ k: 'say', id: a.id, text: line });
+  if (quarrel && a.age >= 15 && b.age >= 15 && rng(S) < 0.02) log(S, cap(full(a)) + ' и ' + full(b) + ' крепко повздорили. Соседи еле разняли.', [a.id, b.id], 'talk');
+  return { line, quarrel, d };
+}
+function social(S) {
+  const groups = new Map();
+  for (const a of S.agents) { if (!a.alive || a.away || !SOC[a.act] || a.age < 3) continue; const key = a.inside ? 'b' + a.bld : ((a.x / 3) | 0) + ',' + ((a.y / 3) | 0); let g = groups.get(key); if (!g) groups.set(key, g = []); g.push(a); }
+  for (const g of groups.values()) { if (g.length < 2) continue; const n = Math.min(4, g.length >> 1); for (let k = 0; k < n; k++) { if (rng(S) > 0.5) continue; const a = pick(S, g), b = pick(S, g); if (a !== b && ((a.age < 13) === (b.age < 13))) talk(S, a, b); } }
+}
+
+// ---------- жизнь и смерть ----------
+function vacate(S, hh) { if (hh.inst || hh.members.length) return; const b = S.blds[hh.home]; if (b && b.hh === hh.id) b.hh = -1; hh.home = -1; }
+function moveTo(S, a, hh) { const old = S.hhs[a.hh]; old.members = old.members.filter(i => i !== a.id); a.hh = hh.id; a.home = hh.home; hh.members.push(a.id); vacate(S, old); }
+function newHome(S, sett, kind) {
+  let b = S.blds.find(x => x.hh === -1 && x.sett === sett && (x.type === 'cottage' || x.type === 'hut' || (x.type === 'townhouse' && x.id !== S.rectory)));
+  if (!b) { b = placeHouse(S, sett, sett === 1 ? 'townhouse' : kind === 'fish' || kind === 'wood' ? 'hut' : 'cottage', sett === 1 ? 'Дом горожанина' : 'Новый двор', sett === 1 ? 8 : 3, sett === 1 ? 24 : 18); if (!b) return null; computeReach(S); S.fx.push({ k: 'build', id: b.id }); for (const o of S.agents) if (o.alive && o.path && o.q) { const p = findPath(S, Math.floor(o.x), Math.floor(o.y), o.q.x, o.q.y, 0); if (p && p.length) { o.path = p; o.pi = 0; } } }
+  return b;
+}
+function marry(S, m, f) {
+  if (!m.alive || !f.alive) return; m.spouse = f.id; f.spouse = m.id; m.betro = f.betro = -1; m.widow = f.widow = false; S.stats.weddings++;
+  const mh = S.hhs[m.hh], fh = S.hhs[f.hh];
+  if (mh.id === S.royalHH) { if (fh.id !== mh.id) moveTo(S, f, mh); if (m.role === 'king') f.role = 'queen'; }
+  else {
+    f.sur = m.sur; const others = h => h.members.some(i => i !== m.id && i !== f.id && S.agents[i].age >= 18);
+    const kidsOf = (p, h) => h.members.map(i => S.agents[i]).filter(k => k.age < 15 && (k.father === p.id || k.mother === p.id));
+    if (!mh.inst && !others(mh)) { const ks = kidsOf(f, fh); moveTo(S, f, mh); ks.forEach(k => moveTo(S, k, mh)); }
+    else if (!fh.inst && !others(fh)) { const ks = kidsOf(m, mh); moveTo(S, m, fh); ks.forEach(k => moveTo(S, k, fh)); fh.sur = m.sur; }
+    else {
+      const sett = mh.inst ? 1 : mh.sett, kind = mh.inst ? 'town' : mh.kind; const b = newHome(S, sett, kind);
+      if (b) { const nh = mkHH(S, { home: b.id, kind, sett, sur: m.sur, field: mh.inst ? -1 : mh.field, coins: 6 }); const share = mh.inst ? 30 : Math.min(mh.food * 0.25, 120); if (!mh.inst) mh.food -= share; nh.food = share + 20; const ks = kidsOf(m, mh).concat(kidsOf(f, fh)); moveTo(S, m, nh); moveTo(S, f, nh); ks.forEach(k => moveTo(S, k, nh));
+        if (kind === 'farm') { const st = S.setts[sett]; const fl = placeField(S, st.cx, st.cy, nh.id, 6, 26, false); if (fl) { nh.field = fl.id; S.fx.push({ k: 'terrain' }); log(S, 'Молодые ' + m.sur + ' расчистили под пашню новый надел близ ' + st.name + '.', [m.id, f.id], 'build'); } }
+        log(S, cap(m.name) + ' и ' + f.name + ' ' + m.sur + ' поставили свой дом в ' + S.setts[sett].name + '.', [m.id, f.id], 'build'); }
+      else moveTo(S, f, mh);
+    }
+  }
+  mem(S, m, 'Обвенчался с ' + nameIns(f) + '.'); mem(S, f, 'Обвенчалась с ' + nameIns(m) + '.');
+  log(S, 'Отец ' + S.agents[S.priest].name + ' обвенчал ' + nameAcc(m) + ' и ' + nameAcc(f) + (m.sur ? ' ' + m.sur : '') + '. ' + (mh.id === S.royalHH ? 'Королевство празднует.' : 'Гуляла вся округа.'), [m.id, f.id], 'wed');
+}
+function nextSunday(day) { let d = day + 1; while (d % 7 !== 6) d++; return d; }
+function betroth(S, m, f, arranged) {
+  m.betro = f.id; f.betro = m.id; const day = dayOf(S); const wday = nextSunday(day + 1);
+  const who = S.hhs[m.hh].members.concat(S.hhs[f.hh].members, [S.priest, m.id, f.id]);
+  S.sched.push({ day: wday, h0: 11.4, h1: 12.5, lead: 0.7, kind: 'wedding', who: mh_all(S, m, f, who), x: 46, y: 52, r: 2, data: [m.id, f.id] });
+  mem(S, m, 'Помолвлен с ' + nameIns(f) + '.'); mem(S, f, 'Помолвлена с ' + nameIns(m) + '.');
+  log(S, arranged ? 'Родня сосватала: ' + full(m) + ' и ' + full(f) + ' помолвлены.' : cap(full(m)) + ' посватался к ' + nameDat(f) + (f.sur ? ' ' + f.sur : '') + ' — и получил согласие.', [m.id, f.id], 'wed');
+}
+function mh_all(S, m, f, who) { return S.hhs[m.hh].id === S.royalHH ? 'town' : who; }
+const HAZ = [[1, 0.10], [5, 0.035], [15, 0.008], [40, 0.007], [50, 0.018], [60, 0.04], [70, 0.09], [80, 0.2], [200, 0.38]];
+function die(S, a, cause) {
+  const day = dayOf(S), hh = S.hhs[a.hh], lab = roleLabel(S, a); a.alive = false; a.path = null; a.inside = true; a.diedT = S.t; a.cause = cause; S.stats.deaths++;
+  hh.members = hh.members.filter(i => i !== a.id);
+  const griev = (o, text) => { if (o && o.alive) { o.grief = day; o.griefFor = a.id; mem(S, o, text); } };
+  const sp = S.agents[a.spouse]; if (sp && sp.alive) { sp.spouse = -1; sp.widow = true; griev(sp, 'Не стало ' + G(a, 'мужа', 'жены') + ' — ' + nameGen(a) + '.'); }
+  for (const k of a.kids) griev(S.agents[k], G(a, 'Умер отец.', 'Умерла мать.'));
+  griev(S.agents[a.father], 'Не стало ' + G(a, 'сына', 'дочери') + ' ' + nameGen(a) + '.'); griev(S.agents[a.mother], 'Не стало ' + G(a, 'сына', 'дочери') + ' ' + nameGen(a) + '.');
+  if (a.betro >= 0) { const o = S.agents[a.betro]; o.betro = -1; S.sched = S.sched.filter(e => !(e.kind === 'wedding' && e.data.indexOf(a.id) >= 0)); griev(o, 'Свадьбе не бывать.'); }
+  log(S, cap(full(a)) + ', ' + lab + ', ' + G(a, 'умер', 'умерла') + ' ' + cause + (a.age < 1 ? ', не прожив и года.' : '. ' + G(a, 'Ему', 'Ей') + ' ' + (a.age < 5 ? 'шёл ' + (a.age + 1) + '-й год.' : 'было ' + a.age + ' ' + plural(a.age, 'год', 'года', 'лет') + '.')), [a.id], 'death');
+  const fam = a.kids.concat([a.spouse, a.father, a.mother, S.priest], hh.members).filter(i => i >= 0);
+  S.sched.push({ day: day + 1, h0: 15, h1: 15.8, lead: 1.2, kind: 'funeral', who: fam, x: S.grave.x + 3, y: S.grave.y + 2, r: 2, data: [a.id], wlab: 'идёт на похороны' });
+  // преемники
+  if (a.id === S.king) succession(S, a);
+  else if (a.role === 'priest') S.vacant.push({ role: 'priest', day });
+  else if (a.role === 'steward') { const k = S.agents.find(x => x.alive && x.role === 'knight'); if (k) { k.role = 'steward'; S.steward = k.id; log(S, 'Король назначил сэра ' + nameAcc(k) + ' новым сенешалем.', [k.id], 'crown'); } }
+  else if (SHOP[a.role]) { const ads = hh.members.map(i => S.agents[i]).filter(x => x.age >= 15); if (!ads.some(x => x.role === a.role)) { const w = ads[0]; if (w) { w.role = a.role; log(S, cap(full(w)) + ' теперь ведёт дело: ' + roleLabel(S, w) + '.', [w.id], 'work'); } else S.vacant.push({ role: a.role, bld: hh.home, day }); } }
+  // сироты
+  const adults = hh.members.map(i => S.agents[i]).filter(x => x.age >= 15);
+  if (!adults.length && hh.members.length && !hh.inst) {
+    const kids = hh.members.map(i => S.agents[i]); let kin = null;
+    for (const k of kids) { for (const pid of [k.father, k.mother]) { const p = S.agents[pid]; if (!p) continue; for (const gp of [p.father, p.mother]) { const g = S.agents[gp]; if (g && g.alive) kin = g; } for (const sid of (S.agents[p.father] || { kids: [] }).kids) { const u = S.agents[sid]; if (u.alive && u.age >= 18 && u.hh !== hh.id) kin = kin || u; } } }
+    const dest = kin ? S.hhs[kin.hh] : S.hhs[S.rectHH];
+    kids.forEach(k => moveTo(S, k, dest)); log(S, kin ? 'Сирот ' + hh.sur + ' ' + G(kin, 'взял', 'взяла') + ' к себе ' + full(kin) + '.' : 'Сирот ' + hh.sur + ' приютила церковь.', kids.map(k => k.id), 'death');
+  }
+  vacate(S, hh); if (a.ctl) S.fx.push({ k: 'ctlDead', id: a.id });
+}
+function succession(S, old) {
+  const kids = old.kids.map(i => S.agents[i]).filter(k => k.alive); kids.sort((x, y) => x.sex === y.sex ? y.age - x.age : x.sex === 'm' ? -1 : 1);
+  let heir = kids[0], how = ''; if (!heir) { const q = S.agents[old.spouse]; if (q && q.alive) { heir = q; how = 'Наследников нет: корону приняла вдовствующая королева. '; } }
+  if (!heir) { heir = S.agents[S.steward]; if (!heir || !heir.alive) heir = S.agents.find(x => x.alive && x.role === 'knight') || S.agents.find(x => x.alive && x.age >= 20); how = 'Династия пресеклась. Совет избрал нового государя. '; if (heir.hh !== S.royalHH) moveTo(S, heir, S.hhs[S.royalHH]); const sp = S.agents[heir.spouse]; if (sp && sp.alive) moveTo(S, sp, S.hhs[S.royalHH]); }
+  heir.role = 'king'; S.king = heir.id; S.reign++; const sp = S.agents[heir.spouse]; if (sp && sp.alive) sp.role = 'queen';
+  mem(S, heir, 'Корона Элдмира отныне на моей голове.');
+  log(S, 'Король умер. ' + how + 'Да здравствует ' + G(heir, 'король ', 'королева ') + heir.name + '!' + (heir.age < 15 ? ' Государь ещё дитя: до совершеннолетия правит сенешаль.' : ''), [heir.id], 'crown');
+}
+function birth(S, mo) {
+  const fa = S.agents[mo.spouse], hh = S.hhs[mo.hh], sex = rng(S) < 0.51 ? 'm' : 'f';
+  const k = mkA(S, { sex, age: 0, sur: mo.sur, father: fa.id, mother: mo.id, role: 'child', name: uniqName(S, hh, sex), act: 'infant', sat: 80 }); join(S, k, hh); k.born = dayOf(S); k.bday = dayOf(S) % YEARD; k.until = S.t + 60; k.inside = true;
+  fa.kids.push(k.id); mo.kids.push(k.id); mo.lastBirth = dayOf(S); S.stats.births++;
+  mem(S, mo, G(k, 'Родился сын ', 'Родилась дочь ') + k.name + '.'); mem(S, fa, G(k, 'Родился сын ', 'Родилась дочь ') + k.name + '.');
+  log(S, 'У ' + fullGen(fa) + ' и ' + nameGen(mo) + G(k, ' родился сын ', ' родилась дочь ') + k.name + '.', [k.id, mo.id, fa.id], 'birth');
+  if (rng(S) < 0.012) die(S, mo, 'родами');
+}
+function arriveFamily(S, hh, text) {
+  const st = S.setts[hh.sett]; let e = S.edges[0], bd = 1e9; for (const ed of S.edges) { const d = Math.hypot(ed[0] - st.cx, ed[1] - st.cy); if (d < bd) { bd = d; e = ed; } }
+  const b = S.blds[hh.home];
+  for (const id of hh.members) { const a = S.agents[id]; a.x = e[0] + 0.5; a.y = e[1] + 0.5; a.inside = false; a.act = 'idle'; a.born = dayOf(S) - a.age * YEARD; go(S, a, b.dx, b.dy, 'arrive', 90, { inside: true, bld: b.id, wlab: 'идёт к новому дому' }); mem(S, a, 'Пришли в Элдмир из ' + text + '.'); }
+}
+function immigrate(S, role, kind, sett, opts) {
+  const b = (opts && opts.bld != null && S.blds[opts.bld].hh === -1) ? S.blds[opts.bld] : newHome(S, sett, kind); if (!b) return null;
+  const hh = mkFamily(S, Object.assign({ home: b.id, kind, sett, role, coins: 12 }, opts || {}));
+  if (kind === 'farm') { const old = S.fields.find(f => !f.dem && !S.hhs.some(h => h.field === f.id && h.members.length)); if (old) { hh.field = old.id; old.hh = hh.id; } else { const st = S.setts[sett]; const fl = placeField(S, st.cx, st.cy, hh.id, 6, 26, false); if (fl) { hh.field = fl.id; S.fx.push({ k: 'terrain' }); } else { const h2 = S.hhs.find(h => h.field >= 0 && h.sett === sett); if (h2) hh.field = h2.field; } } hh.food = hh.members.length * 40; }
+  const from = pick(S, FROM); arriveFamily(S, hh, from); return { hh, from };
+}
+function relief(S, day, season) {
+  const poor = S.hhs.filter(h => !h.inst && h.kind !== 'castle' && h.members.length && h.food < h.members.length * 1.5);
+  for (const h of poor) { if (h.coins >= 2) { const c = Math.min(Math.floor(h.coins), h.members.length * 2); h.coins -= c; h.food += c * 4; } }
+  const still = poor.filter(h => h.food < h.members.length * 1.5); if (!still.length) return;
+  let alms = 0; for (const h of still) { const need = h.members.length * 6; if (S.churchStore >= need) { S.churchStore -= need; h.food += need; alms++; } }
+  if (alms && day - (S.lastAlms || -99) > 13) { S.lastAlms = day; log(S, 'Отец ' + S.agents[S.priest].name + ' раздал хлеб из церковной десятины ' + alms + ' ' + plural(alms, 'голодающему двору', 'голодающим дворам', 'голодающим дворам') + '.', [S.priest], 'alms'); }
+  const hungry = still.filter(h => h.food < h.members.length * 1.5);
+  if (hungry.length >= 3 && S.granary > 600 && day - (S.lastGrant || -99) > 5) { S.lastGrant = day; for (const h of hungry) { h.food += h.members.length * 12; S.granary -= h.members.length * 12; } const k = S.agents[S.king]; log(S, cap(full(k)) + ' ' + G(k, 'велел', 'велела') + ' открыть амбары: ' + hungry.length + ' ' + plural(hungry.length, 'двор получил', 'двора получили', 'дворов получили') + ' зерно. Народ славит государя.', [k.id], 'crown'); }
+}
+function happening(S, day, wd) {
+  const A = r => { const l = S.agents.filter(x => x.alive && !x.away && x.role === r && x.age >= 15); return l.length ? pick(S, l) : null; };
+  const r = ri(S, 0, 9); let a, b;
+  if (r === 0 && wd === 5 && (a = A('guard'))) log(S, 'Стражник ' + a.name + ' ' + a.sur + ' поймал на торгу карманника. Вора выставили у позорного столба.', [a.id], 'talk');
+  else if (r === 1) log(S, 'У Хартвуда видели волка. Дровосеки ходят в лес по двое.', [], 'talk');
+  else if (r === 2) log(S, 'Через Торнбридж прошёл странствующий монах. Принёс вести из Святой земли и ушёл на север.', [], 'road');
+  else if (r === 3 && (a = A('fisher'))) log(S, cap(full(a)) + ' вытащил щуку длиной в руку. В Милфорде только об этом и говорят.', [a.id], 'talk');
+  else if (r === 4 && (a = A('farmer'))) { S.hhs[a.hh].coins = Math.max(0, S.hhs[a.hh].coins - 1); S.treasury += 1; log(S, 'Корова со двора ' + a.sur + ' забрела на королевскую полосу. Сенешаль взыскал пеню.', [a.id], 'talk'); }
+  else if (r === 5 && (a = A('minstrel'))) log(S, 'Менестрель ' + a.name + ' сложил новую балладу. В таверне её требуют петь по три раза.', [a.id], 'talk');
+  else if (r === 6 && (a = A('knight')) && (b = A('knight')) && a !== b) log(S, 'Сэр ' + a.name + ' и сэр ' + b.name + ' бились на потеху двору. Верх взял сэр ' + a.name + '.', [a.id, b.id], 'talk');
+  else if (r === 7 && (a = A('farmer')) && (b = A('farmer')) && a.hh !== b.hh) log(S, 'Король рассудил тяжбу о меже между дворами ' + a.sur + ' и ' + b.sur + '.', [a.id, b.id, S.king], 'crown');
+  else if (r === 8 && (a = A('smith'))) log(S, 'Кузнец ' + a.name + ' выковал новый лемех. Говорят, режет глину как масло.', [a.id], 'work');
+  else if (r === 9 && (a = A('miller'))) log(S, 'На мельнице треснул жёрнов. ' + cap(a.name) + ' ' + a.sur + ' чинил его до ночи.', [a.id], 'work');
+}
+
+function dailyTick(S) {
+  const day = dayOf(S), doy = day % YEARD, wd = day % 7, season = (doy / 7) | 0, year = Y0 + ((day / YEARD) | 0);
+  S.sched = S.sched.filter(e => e.day >= day);
+  if (wd === 0) prune(S);
+  if (doy === 0 && day > 0) { S.weather = 0.62 + rng(S) * 0.66; S.weatherTold = false; for (const f of S.fields) { f.work = 0; f.left = 1; } S.fx.push({ k: 'terrain' }); }
+  if (doy % 7 === 0) log(S, ['Весна ' + year + ' года. Сошёл снег, крестьяне выводят волов на пашню.', 'Лето. Хлеба поднялись, начинается покос.', 'Осень. Пора жатвы: серпы наточены, амбары ждут зерна.', 'Зима. Поля под снегом, дым над каждой крышей.'][season], [], 'season');
+  if (doy === 9 && !S.weatherTold) { S.weatherTold = true; if (S.weather < 0.82) log(S, 'Засуха. Колос тощий — быть голодной зиме.', [], 'season'); else if (S.weather > 1.12) log(S, 'Дожди в меру, солнце в меру. Год обещает добрый урожай.', [], 'season'); }
+  if (doy === 13) { S.sched.push({ day, h0: 19, h1: 21.5, lead: 1.5, kind: 'bonfire', who: 'all', x: 42, y: 54, r: 3, wlab: 'идёт на праздник' }); log(S, 'Иванов день. Вечером на площади Торнбриджа зажгут большой костёр.', [], 'feast'); }
+  if (doy === 20) {
+    S.sched.push({ day, h0: 16, h1: 19.5, lead: 1.5, kind: 'feast', who: 'all', x: 42, y: 54, r: 3, wlab: 'идёт на праздник' }); const h = S.harv;
+    log(S, 'Михайлов день. Урожай собран: в королевский амбар легло ' + Math.round(h.dem + h.rent) + ' мер зерна, церкви отошла десятина — ' + Math.round(h.tithe) + ' мер. Вечером праздник урожая.', [], 'feast');
+    for (const f of S.fields) f.left = 0; S.harv = { dem: 0, rent: 0, tithe: 0, own: 0 };
+    if (S.granary > 2600) { const sold = S.granary - 2600; S.granary = 2600; S.treasury += sold / 6; log(S, 'Сенешаль продал купцам излишки зерна: казна пополнилась на ' + Math.round(sold / 6) + ' монет.', [S.steward], 'crown'); }
+  }
+  if (doy === 24) { S.sched.push({ day, h0: 15.5, h1: 19.5, lead: 1.5, kind: 'feast', who: 'town', x: 40, y: 33, r: 3, wlab: 'идёт на пир в замок' }); log(S, 'Рождество. ' + cap(title(S.agents[S.king])) + S.agents[S.king].name + ' даёт пир во дворе замка.', [S.king], 'feast'); }
+  if (wd === 0) { const n = S.hhs[S.barHH].members.length; S.hhs[S.barHH].coins += n * 2; S.treasury += 14 - n * 2; for (const h of S.hhs) if (!h.inst && h.coins > 40) { const tax = (h.coins - 40) * 0.2; h.coins -= tax; S.treasury += tax; } if (S.treasury > 600) S.treasury -= (S.treasury - 600) * 0.12; }
+  const list = S.agents.slice();
+  for (const a of list) {
+    if (!a.alive) continue; a.fl = 0;
+    if (doy === a.bday && day > a.born) {
+      a.age++;
+      if (a.age === 15 && a.role === 'child') comeOfAge(S, a, false);
+      if (a.age === 64 && (a.role === 'farmer' || a.role === 'house' || a.role === 'woodcutter' || a.role === 'fisher' || a.role === 'shepherd' || a.role === 'guard')) { if (a.role === 'guard' && a.hh === S.barHH) { /* остаётся в казарме */ } a.role = 'elder'; mem(S, a, 'Силы уже не те. Работу оставляю молодым.'); }
+    }
+    let hz = 0.38; for (const h of HAZ) if (a.age < h[0]) { hz = h[1]; break; }
+    const p = hz / YEARD * (season === 3 ? 1.5 : 1) * (a.hp < 50 ? 3 : 1);
+    if (rng(S) < p) { const cause = a.age >= 62 ? 'от старости' : a.age < 5 ? 'от детской хвори' : pick(S, a.role === 'woodcutter' ? ['под упавшим деревом', 'от лихорадки'] : a.role === 'fisher' ? ['утонув в реке', 'от грудной хвори'] : ['от лихорадки', 'от грудной хвори', 'от горячки', 'после долгой болезни']); die(S, a, cause); }
+  }
+  // рождения
+  const pop = S.agents.reduce((n, a) => n + (a.alive ? 1 : 0), 0);
+  for (const a of list) { if (!a.alive || a.sex !== 'f' || a.spouse < 0 || a.age < 18 || a.age > 42) continue; const h = S.agents[a.spouse]; if (!h.alive || h.away) continue; const kids = a.kids.filter(i => S.agents[i].alive).length; if (day - a.lastBirth > 24 && kids < 7 && rng(S) < (pop > 210 ? 0.005 : 0.012)) birth(S, a); }
+  // сватовство
+  for (const m of list) {
+    if (!m.alive || m.sex !== 'm' || m.spouse >= 0 || m.betro >= 0 || m.age < 18 || m.away) continue;
+    if (m.role === 'prince' && rng(S) < 0.05) { const br = mkA(S, { sex: 'f', age: ri(S, 18, 23), role: 'princess' }); join(S, br, S.hhs[S.royalHH]); const e = S.edges[0]; br.x = e[0] + 0.5; br.y = e[1] + 0.5; br.inside = false; br.born = day - br.age * YEARD; const kb = S.blds[S.keep]; go(S, br, kb.dx, kb.dy, 'arrive', 120, { inside: true, bld: kb.id, wlab: 'едет в замок' }); const rl = pick(S, REALMS); mem(S, br, 'Покинула дом в ' + rl + ' ради короны Элдмира.'); m.betro = br.id; br.betro = m.id; S.sched.push({ day: nextSunday(day + 1), h0: 11.4, h1: 12.5, lead: 0.7, kind: 'wedding', who: 'town', x: 46, y: 52, r: 3, data: [m.id, br.id] }); log(S, 'Принцесса ' + br.name + ' из ' + rl + ' прибыла в Элдмир: она обручена с принцем ' + nameIns(m) + '.', [br.id, m.id], 'crown'); continue; }
+    let best = null, bv = 14; for (const k in m.rel) { const v = m.rel[k]; if (v >= bv) { const f = S.agents[k]; if (f && eligible(S, m, f)) { bv = v; best = f; } } }
+    if (best && rng(S) < 0.5) { betroth(S, m, best, false); continue; }
+    if (m.age >= 21 && rng(S) < 0.04) { const c = list.filter(f => f.sex === 'f' && eligible(S, m, f) && f.betro < 0); if (c.length) { c.sort((x, y) => (m.rel[y.id] || 0) - (m.rel[x.id] || 0)); betroth(S, m, c[Math.min(c.length - 1, ri(S, 0, 2))], true); } }
+  }
+  // вакансии и переселенцы
+  S.vacant = S.vacant.filter(v => {
+    if (day < v.day + 3) return true;
+    if (v.role === 'priest') { const p = mkA(S, { sex: 'm', age: ri(S, 30, 50), role: 'priest' }); p.traits = ['pious', pick(S, ['kind', 'grumpy', 'dreamer'])]; join(S, p, S.hhs[S.rectHH]); S.priest = p.id; arriveFamily(S, { sett: 1, home: S.rectory, members: [p.id] }, pick(S, FROM)); log(S, 'Епископ прислал нового священника: отец ' + p.name + ' принял приход св. Освальда.', [p.id], 'road'); return false; }
+    if (v.bld != null && S.blds[v.bld].hh !== -1) return false;
+    const r = immigrate(S, v.role, 'town', 1, { bld: v.bld }); if (r) log(S, 'В Торнбридж из ' + r.from + ' пришёл новый ' + ROLE[v.role][0] + ' — ' + full(S.agents[r.hh.members[0]]) + ' с семьёй.', r.hh.members.slice(), 'road'); return false;
+  });
+  if (wd === 0 && day > 0) {
+    const guards = S.agents.filter(a => a.alive && a.role === 'guard'); if (guards.length < 5) { const c = S.agents.filter(a => a.alive && a.sex === 'm' && a.role === 'farmer' && a.spouse < 0 && a.age >= 16 && a.age < 28 && !a.ctl); if (c.length) { const g = pick(S, c); g.role = 'guard'; g.shift = guards.length % 3; moveTo(S, g, S.hhs[S.barHH]); mem(S, g, 'Взят в королевскую стражу.'); log(S, cap(full(g)) + ' взят в королевскую стражу.', [g.id], 'work'); } }
+    const empty = S.blds.filter(b => b.hh === -1 && (b.type === 'cottage' || b.type === 'hut')); if (empty.length && pop < 170 && rng(S) < 0.5) { const b = pick(S, empty); const kind = b.name.indexOf('Рыбац') >= 0 ? 'fish' : b.name.indexOf('дровосек') >= 0 ? 'wood' : b.name.indexOf('пастух') >= 0 ? 'herd' : 'farm'; const role = { fish: 'fisher', wood: 'woodcutter', herd: 'shepherd', farm: 'farmer' }[kind]; const r = immigrate(S, role, kind, b.sett, { bld: b.id }); if (r) log(S, 'Семья ' + r.hh.sur + ' пришла из ' + r.from + ' и заняла пустующий двор в ' + S.setts[b.sett].name + '.', r.hh.members.slice(), 'road'); }
+  }
+  relief(S, day, season);
+  if (rng(S) < 0.3) happening(S, day, wd);
+}
+function completeEv(S, ev) {
+  if (ev.kind === 'wedding') { const m = S.agents[ev.data[0]], f = S.agents[ev.data[1]]; if (m.alive && f.alive && m.betro === f.id) marry(S, m, f); }
+  else if (ev.kind === 'funeral') { S.graves++; S.fx.push({ k: 'grave' }); }
+}
+function step(S) {
+  S.t++; const m = S.t % DAY;
+  if (m === 0) dailyTick(S);
+  if (S.t % 10 === 0) social(S);
+  if (m % 6 === 0 && S.sched.length) { const day = dayOf(S); for (const ev of S.sched) if (!ev.done && ev.day === day && m >= Math.round(ev.h1 * 60)) { ev.done = true; completeEv(S, ev); } }
+  const ag = S.agents; for (let i = 0; i < ag.length; i++) { const a = ag[i]; if (a.alive) stepAgent(S, a); }
+}
+// ---------- поля: стадии полос ----------
+function stripOf(f, x, y) { return f.sx ? Math.floor((x - f.x) * 3 / f.w) : Math.floor((y - f.y) * 3 / f.h); }
+function stripStage(S, f, k) {
+  const day = dayOf(S), doy = day % YEARD, year = (day / YEARD) | 0, c = (k + year) % 3;
+  if (c === 0) { if (doy < 5) return ['shoots', 0]; if (doy < 10) return ['green', 0]; if (doy < 14) return ['gold', 0]; if (doy < 21) return ['reap', 1 - f.left]; return ['stubble', 0]; }
+  if (c === 1) { if (doy < 3) return ['soil', 0]; if (doy < 7) return ['sown', 0]; if (doy < 10) return ['shoots', 0]; if (doy < 12) return ['green', 0]; if (doy < 14) return ['gold', 0]; if (doy < 21) return ['reap', 1 - f.left]; return ['stubble', 0]; }
+  if (doy < 10) return ['fallow', 0]; if (doy < 19) return ['plowed', 0]; return ['shoots', 0];
+}
+
+// ---------- создание, сохранение ----------
+const VERSION = 3;
+function create(seed) {
+  const S = { v: VERSION, seed: seed | 0, rs: seed | 0, t: 300, fx: [], stats: { births: 0, deaths: 0, weddings: 0 }, harv: { dem: 0, rent: 0, tithe: 0, own: 0 }, player: -1 };
+  genWorld(S); populate(S); buildSpots(S);
+  log(S, 'Весна ' + Y0 + ' года. Сошёл снег, крестьяне выводят волов на пашню.', [], 'season');
+  return S;
+}
+function save(S) {
+  const o = {}; for (const k in S) { if (k === 'tt' || k === 'th' || k === 'reach' || k === 'fx') continue; o[k] = S[k]; }
+  o.tt = Array.from(S.tt); o.th = Array.from(S.th);
+  return JSON.stringify(o, (k, v) => k === 'path' ? null : v);
+}
+function load(json) {
+  const S = typeof json === 'string' ? JSON.parse(json) : json; if (!S || S.v !== VERSION) return null;
+  S.tt = Uint8Array.from(S.tt); S.th = Int8Array.from(S.th); S.fx = []; computeReach(S);
+  for (const a of S.agents) { a.path = null; if (a.alive && a.act === 'walk') { if (a.q) go(S, a, a.q.x, a.q.y, a.q.act, a.q.dur, a.q); else { a.act = 'idle'; a.until = S.t; } } }
+  return S;
+}
+
+// ---------- игрок ----------
+function command(S, a, cmd, x, y) {
+  if (!a || !a.alive) return 'Его уже нет среди живых.'; if (a.away) return 'Он в отъезде.';
+  const day = dayOf(S), m = S.t % DAY, c = { day, m, hr: m / 60, wd: day % 7, doy: day % YEARD, season: ((day % YEARD) / 7) | 0, d0: day * DAY };
+  const b = homeB(S, a), hh = S.hhs[a.hh];
+  switch (cmd) {
+    case 'move': {
+      if (!inb(x, y)) return 'Туда не пройти.'; let tx = x, ty = y, o = {};
+      if (WALKC[S.tt[idx(x, y)]] === 0) { const bb = S.blds.find(q => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h); if (!bb) return 'Туда не пройти.'; tx = bb.dx; ty = bb.dy; }
+      if (!S.reach[idx(tx, ty)]) return 'Туда не пройти.'; go(S, a, tx, ty, 'idle', 20, o); return '';
+    }
+    case 'work': { const key = a.age < 15 ? 'child' : a.role; const c2 = Object.assign({}, c, { hr: Math.min(16, Math.max(9.2, c.hr)), wd: c.wd === 6 ? 0 : c.wd }); if (!(WORK[key] && WORK[key](S, a, c2))) return 'Сейчас работы нет.'; return ''; }
+    case 'eat': eat(S, a, c.hr < 10 ? 1 : c.hr < 15.5 ? 2 : 4); return hh.food < 1 && hh.kind !== 'castle' ? 'В доме пусто. Надо работать или идти на торг.' : '';
+    case 'sleep': goB(S, a, b, 'sleep', 0, { endAt: (c.hr >= 19 || c.hr < 4) ? nextWake(S, a) : S.t + 120 }); return '';
+    case 'home': goB(S, a, b, 'rest', 60); return '';
+    case 'tavern': { if (hh.coins < 1) return 'В кошеле пусто.'; hh.coins -= 1; const th = S.hhs[S.blds[S.tavern].hh]; if (th) th.coins += 1; goB(S, a, S.blds[S.tavern], 'tavern', 80, { wlab: 'идёт в таверну' }); return ''; }
+    case 'pray': goB(S, a, S.blds[S.churchB], 'pray', 40, { wlab: 'идёт в церковь' }); return '';
+    case 'market': { const p = pick(S, S.spots.square); go(S, a, p[0], p[1], 'buy', 40, { wlab: 'идёт на торг' }); return ''; }
+    case 'talk': {
+      let best = null, bd = 3.2; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
+      if (!best) return 'Рядом никого нет. Подойдите к кому-нибудь ближе.'; const r = talk(S, a, best, true); S.fx.push({ k: 'say', id: best.id, text: r.quarrel ? 'Сам такой!' : pick(S, TALK) });
+      return cap(full(best)) + (r.quarrel ? ': вышла ссора.' : ': поговорили по душам.') + ' Приязнь ' + (r.d > 0 ? '+' : '') + r.d.toFixed(1);
+    }
+  }
+  return '';
+}
+function spawnPlayer(S, o) {
+  const kind = { farmer: 'farm', woodcutter: 'wood', fisher: 'fish', shepherd: 'herd', minstrel: 'town', merchant: 'town' }[o.role] || 'farm';
+  const tries = { farm: [o.sett || 2, 2, 3, 4, 5], wood: [5, 3, 2, 4], fish: [4, 3, 2], herd: [2, 3, 4], town: [1, 2, 3, 4] }[kind]; let r = null, sett = tries[0];
+  for (let i = 0; i < tries.length && !r; i++) { if (i && tries.indexOf(tries[i]) < i) continue; sett = tries[i]; r = immigrate(S, o.role, kind, sett, { single: true, name: o.name, ageM: o.age || 22, sex: o.sex, coins: 15 }); }
+  if (!r) return null;
+  const a = S.agents[r.hh.members[0]]; r.hh.food = 30; a.ctl = true; a.pl = 1;
+  log(S, cap(full(a)) + ' ' + G(a, 'пришёл', 'пришла') + ' в ' + S.setts[sett].name + ' из ' + r.from + ' искать лучшей доли.', [a.id], 'road');
+  return a;
+}
+function control(S, a, on) { if (!a || !a.alive) return; if (on) a.ctl = true; else { a.ctl = false; if (!a.path && a.act === 'idle') a.until = S.t; } }
+
+// ---------- чистка памяти мира: умершие не копят связи, живые не помнят всех подряд ----------
+function prune(S) {
+  const cut = S.t - 28 * DAY;
+  for (const a of S.agents) if (!a.alive && !a.pruned && (a.diedT || 0) < cut) { a.rel = {}; a.mem = a.mem.slice(-3); a.thought = ''; a.q = null; a.path = null; a.pruned = 1; }
+  for (const a of S.agents) {
+    if (!a.alive) continue; const r = a.rel; let n = 0;
+    for (const k in r) { const o = S.agents[k]; if (!o || o.pruned) delete r[k]; else n++; }
+    if (n > 48) { const ks = Object.keys(r).sort((x, y) => Math.abs(r[x]) - Math.abs(r[y])); for (let i = 0, d = n - 48; i < ks.length && d > 0; i++) { const o = S.agents[ks[i]]; if (o.hh !== a.hh && o.id !== a.betro) { delete r[ks[i]]; d--; } } }
+  }
+}
+
+root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
+})(typeof window!=='undefined'?window:globalThis);
+
+</script>
+<script type="module">
+import * as THREE from './three.module.min.js';
+const Sim = window.Sim, { W, H, T, DAY } = Sim;
+const TEST = !!window.__TEST__, ONLINE = !!window.__ONLINE__;
+const $ = s => document.querySelector(s);
+const KEY = 'eldmir.world.v3';
+let S = null;
+const HS = 0.3, hOf = l => l < 0 ? -0.2 : l * HS;
+const C = h => new THREE.Color(h);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const hash = (x, y, s) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+// ---------- сцена ----------
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: TEST }); }
+catch (e) { $('#veilText').textContent = 'Браузер не дал включить WebGL. Откройте страницу в Chrome, Edge, Firefox или Safari с аппаратным ускорением.'; throw e; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+$('#stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = C(0xa9c8e6);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900);
+const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
+const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x6b5a3c, 1.5);
+scene.add(sun, sun.target, hemi);
+const world = new THREE.Group(); scene.add(world);
+const cam = { x: 42, z: 50, yaw: Math.PI / 4, zoom: 1.3, el: 0.66, follow: -1 };
+const groundY = (x, z) => { const tx = clamp(Math.floor(x), 0, W - 1), ty = clamp(Math.floor(z), 0, H - 1); return hOf(S.th[ty * W + tx]); };
+function placeCamera() {
+  const w = renderer.domElement.clientWidth || innerWidth, h = renderer.domElement.clientHeight || innerHeight, a = w / h, hh = 20 / cam.zoom;
+  camera.left = -hh * a; camera.right = hh * a; camera.top = hh; camera.bottom = -hh;
+  const ty = 0.3, d = 320;
+  camera.position.set(cam.x + Math.sin(cam.yaw) * Math.cos(cam.el) * d, ty + Math.sin(cam.el) * d, cam.z + Math.cos(cam.yaw) * Math.cos(cam.el) * d);
+  camera.lookAt(cam.x, ty, cam.z); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+}
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); placeCamera(); }
+addEventListener('resize', resize);
+
+// ---------- свет по часам ----------
+const KEYS = [ // час, солнце, сила, небо, земля, сила полусферы, фон
+  [0, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [4.6, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [5.8, 0xffa56a, 1.5, 0x8fa3c8, 0x4a3f38, 1.0, 0xd89a78], [7.5, 0xffe2b8, 2.6, 0xb5d0f5, 0x6b5a3c, 1.35, 0x9cc4e6],
+  [12, 0xfff3de, 3.1, 0xbfd9ff, 0x6b5a3c, 1.5, 0xa9c8e6], [16.5, 0xffe6c0, 2.8, 0xbcd4f5, 0x6b5a3c, 1.4, 0xa3c2e2], [18.6, 0xff9a5c, 1.7, 0x9a94b8, 0x4a3f38, 1.05, 0xe09a70], [20, 0x9a8fd0, 0.7, 0x3a4675, 0x1a1c2c, 0.8, 0x2a2f5a], [21.2, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730], [24, 0x9db4e6, 0.85, 0x33457a, 0x1a2036, 0.95, 0x0d1730]
+].map(k => [k[0], C(k[1]), k[2], C(k[3]), C(k[4]), k[5], C(k[6])]);
+let nightF = 0;
+function setLight(hr) {
+  let i = 0; while (i < KEYS.length - 2 && hr >= KEYS[i + 1][0]) i++; const a = KEYS[i], b = KEYS[i + 1], t = clamp((hr - a[0]) / (b[0] - a[0]), 0, 1);
+  sun.color.lerpColors(a[1], b[1], t); sun.intensity = a[2] + (b[2] - a[2]) * t; hemi.color.lerpColors(a[3], b[3], t); hemi.groundColor.lerpColors(a[4], b[4], t); hemi.intensity = a[5] + (b[5] - a[5]) * t; scene.background.lerpColors(a[6], b[6], t);
+  const day = hr > 5.2 && hr < 20.2; let ang, el;
+  if (day) { const p = (hr - 5.2) / 15; ang = Math.PI * (0.15 + 0.7 * p); el = 0.28 + Math.sin(p * Math.PI) * 0.75; } else { ang = Math.PI * 0.7; el = 0.85; }
+  const dx = Math.cos(ang) * Math.cos(el), dy = Math.sin(el), dz = 0.45 * Math.cos(el) + 0.2;
+  sun.target.position.set(cam.x, 0, cam.z); sun.position.set(cam.x + dx * 150, dy * 150, cam.z + dz * 150);
+  const s = clamp(27 / cam.zoom, 22, 75), sc = sun.shadow.camera; if (sc.right !== s) { sc.left = -s; sc.right = s; sc.top = s; sc.bottom = -s; sc.updateProjectionMatrix(); }
+  nightF = hr < 5 || hr > 20.6 ? 1 : hr < 6.2 ? (6.2 - hr) / 1.2 : hr > 18.9 ? (hr - 18.9) / 1.7 : 0;
+}
+
+// ---------- цвета земли ----------
+const P = { grassS: C(0x6fa046), grassU: C(0x5f9440), grassA: C(0x9a9448), snow: C(0xe9eef2), forest: C(0x3f6f35), forestA: C(0x7a6a34), road: C(0xb09468), square: C(0xa59c88), yard: C(0x9a8f78), grave: C(0x5f7f4a), rock: C(0x8d8b86), rock2: C(0x6f6d6a), water: C(0x3f7fa6), water2: C(0x2f6690), ice: C(0xb9d3e0), pasture: C(0x86b055), bridge: C(0x7a5a38), earth: C(0x6b5238), build: C(0x8a7a5e),
+  soil: C(0x6a4a30), sown: C(0x59402a), shoots: C(0x7d8f45), green: C(0x4f9a35), gold: C(0xd9b34a), stubble: C(0xb39a5a), fallow: C(0x7f8448), plowed: C(0x5f432b) };
+const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
+function seasonF() { const d = (S.t / DAY) % 28; return { d, snow: d >= 21 ? Math.min(1, (d - 21) / 1.5) : d < 1.2 && S.t > DAY * 2 ? 1 - d / 1.2 : 0, autumn: d >= 13 && d < 21.5 ? Math.min(1, (d - 13) / 2.5) : 0 }; }
+let fieldOf = null;
+function indexFields() { fieldOf = new Int16Array(W * H).fill(-1); for (const f of S.fields) for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) fieldOf[y * W + x] = f.id; }
+function tileColor(x, y, sf, out) {
+  const i = y * W + x, t = S.tt[i], n = hash(x, y, 1), lv = S.th[i]; let snow = sf.snow;
+  switch (t) {
+    case T.WATER: out.copy(P.water).lerp(P.water2, n * 0.7); if (snow > 0) out.lerp(P.ice, snow * 0.75); return out;
+    case T.GRASS: case T.PASTURE: case T.GRAVE: out.copy(sf.d < 7 || sf.d >= 21 ? P.grassS : P.grassU); if (t === T.PASTURE) out.lerp(P.pasture, 0.7); if (t === T.GRAVE) out.lerp(P.grave, 0.8); out.lerp(P.grassA, sf.autumn * 0.75); out.offsetHSL(0, 0, (n - 0.5) * 0.045 + (lv - 1) * 0.012); break;
+    case T.FOREST: out.copy(P.forest).lerp(P.forestA, sf.autumn * 0.7); out.offsetHSL(0, 0, (n - 0.5) * 0.04); break;
+    case T.ROAD: out.copy(P.road); out.offsetHSL(0, 0, (n - 0.5) * 0.05); snow *= 0.55; break;
+    case T.SQUARE: out.copy(P.square); out.offsetHSL(0, 0, ((x + y) & 1 ? 0.02 : -0.02) + (n - 0.5) * 0.03); snow *= 0.4; break;
+    case T.YARD: out.copy(P.yard); out.offsetHSL(0, 0, (n - 0.5) * 0.04); snow *= 0.5; break;
+    case T.ROCK: out.copy(P.rock).lerp(P.rock2, n); if (lv >= 7) out.lerp(P.snow, 0.8); else if (lv >= 6) out.lerp(P.snow, 0.35); break;
+    case T.BRIDGE: out.copy(P.bridge); snow *= 0.3; break;
+    case T.FIELD: {
+      const f = S.fields[fieldOf[i]]; if (!f) { out.copy(P.soil); break; }
+      const k = Sim.stripOf(f, x, y), st = Sim.stripStage(S, f, k); let key = st[0];
+      if (key === 'reap') { const ord = f.sx ? (y - f.y) / f.h : (x - f.x) / f.w; key = ord + n * 0.12 < st[1] ? 'stubble' : 'gold'; }
+      out.copy(P[key] || P.soil); const row = f.sx ? x : y; out.offsetHSL(0, 0, (row & 1 ? 0.018 : -0.018) + (n - 0.5) * 0.03); snow *= key === 'shoots' ? 0.7 : 0.85; break;
+    }
+    default: out.copy(P.build); snow *= 0.3;
+  }
+  if (snow > 0) out.lerp(P.snow, snow * (0.82 + n * 0.12)); return out;
+}
+
+// ---------- ландшафт ----------
+let terrain = null, topCount = 0;
+function buildTerrain() {
+  if (terrain) { world.remove(terrain); terrain.geometry.dispose(); }
+  indexFields(); const pos = [], nor = [], col = [], tt = S.tt, th = S.th;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const h = hOf(th[y * W + x]); pos.push(x, h, y, x, h, y + 1, x + 1, h, y + 1, x, h, y, x + 1, h, y + 1, x + 1, h, y); for (let k = 0; k < 6; k++) { nor.push(0, 1, 0); col.push(1, 1, 1); } }
+  topCount = W * H * 6;
+  const side = (ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, nz, c) => { pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz); for (let k = 0; k < 6; k++) { nor.push(nx, 0, nz); col.push(c.r, c.g, c.b); } };
+  const earth = P.earth, rock = P.rock2.clone().multiplyScalar(0.8), bank = C(0x4a5a4a);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, h = hOf(th[i]), c = tt[i] === T.ROCK ? rock : tt[i] === T.WATER ? bank : earth;
+    const nh = (nx, ny) => nx < 0 || ny < 0 || nx >= W || ny >= H ? -1.4 : hOf(th[ny * W + nx]);
+    let n = nh(x + 1, y); if (n < h - 0.001) side(x + 1, h, y, x + 1, h, y + 1, x + 1, n, y + 1, x + 1, n, y, 1, 0, c);
+    n = nh(x - 1, y); if (n < h - 0.001) side(x, h, y + 1, x, h, y, x, n, y, x, n, y + 1, -1, 0, c);
+    n = nh(x, y + 1); if (n < h - 0.001) side(x + 1, h, y + 1, x, h, y + 1, x, n, y + 1, x + 1, n, y + 1, 0, 1, c);
+    n = nh(x, y - 1); if (n < h - 0.001) side(x, h, y, x + 1, h, y, x + 1, n, y, x, n, y, 0, -1, c);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  terrain = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); terrain.receiveShadow = true; world.add(terrain); colorTerrain();
+}
+function colorTerrain() {
+  const sf = seasonF(), a = terrain.geometry.attributes.color, arr = a.array; let o = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { tileColor(x, y, sf, tmpC); for (let k = 0; k < 6; k++) { arr[o++] = tmpC.r; arr[o++] = tmpC.g; arr[o++] = tmpC.b; } }
+  a.needsUpdate = true;
+}
+
+// ---------- деревья ----------
+let trees = null, treeList = [];
+const TREEC = { con: C(0x2f5a36), conW: C(0xa9bdb0), broad: [C(0x4f8a3a), C(0x5d9a3f), C(0x47803a)], aut: [C(0xc9772a), C(0xd9a42e), C(0xa8492a), C(0xb98a2e)], bare: C(0x8f8a80), trunk: C(0x5a4030) };
+function buildTrees() {
+  if (trees) { world.remove(trees); trees.children.forEach(m => { m.geometry.dispose(); }); }
+  treeList = []; const tt = S.tt;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, t = tt[i]; let n = 0; if (t === T.FOREST) n = hash(x, y, 21) < 0.45 ? 2 : 1; else if (t === T.GRASS && hash(x, y, 22) < 0.012) n = 1; else if (t === T.GRAVE && hash(x, y, 22) < 0.06) n = 1;
+    for (let k = 0; k < n; k++) { const con = S.th[i] >= 3 || hash(x >> 2, y >> 2, 23) < 0.38; treeList.push({ x: x + 0.2 + hash(x, y, 24 + k) * 0.6, z: y + 0.2 + hash(x, y, 26 + k) * 0.6, y: hOf(S.th[i]), s: 0.75 + hash(x, y, 28 + k) * 0.7, con, r: hash(x, y, 30 + k) }); }
+  }
+  const nC = treeList.filter(t => t.con).length, nB = treeList.length - nC;
+  const tg = new THREE.CylinderGeometry(0.06, 0.1, 0.5, 5); tg.translate(0, 0.25, 0);
+  const cg = new THREE.ConeGeometry(0.42, 1.25, 6); cg.translate(0, 0.95, 0);
+  const bg = new THREE.IcosahedronGeometry(0.5, 0); bg.translate(0, 0.85, 0);
+  const lm = () => new THREE.MeshLambertMaterial({ flatShading: true });
+  const trunk = new THREE.InstancedMesh(tg, new THREE.MeshLambertMaterial({ color: TREEC.trunk }), treeList.length), con = new THREE.InstancedMesh(cg, lm(), Math.max(1, nC)), broad = new THREE.InstancedMesh(bg, lm(), Math.max(1, nB));
+  const d = new THREE.Object3D(); let ic = 0, ib = 0;
+  treeList.forEach((t, i) => { d.position.set(t.x, t.y, t.z); d.rotation.y = t.r * 6.28; d.scale.setScalar(t.s); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix); if (t.con) { t.i = ic; con.setMatrixAt(ic++, d.matrix); } else { d.scale.set(t.s, t.s * (0.8 + t.r * 0.4), t.s); d.updateMatrix(); t.i = ib; broad.setMatrixAt(ib++, d.matrix); } });
+  con.count = nC; broad.count = nB;
+  trees = new THREE.Group(); for (const m of [trunk, con, broad]) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; trees.add(m); }
+  trees.userData = { con, broad }; world.add(trees); colorTrees();
+}
+function colorTrees() {
+  const sf = seasonF(), { con, broad } = trees.userData; const spring = sf.d < 7 ? 1 - sf.d / 7 : 0;
+  for (const t of treeList) {
+    if (t.con) { tmpC.copy(TREEC.con).offsetHSL(0, 0, (t.r - 0.5) * 0.05).lerp(TREEC.conW, sf.snow * 0.55); con.setColorAt(t.i, tmpC); }
+    else { tmpC.copy(TREEC.broad[(t.r * 3) | 0]); if (spring) tmpC.offsetHSL(0.01, 0.05, spring * 0.07); if (sf.autumn) tmpC.lerp(TREEC.aut[(t.r * 4) | 0], Math.min(1, sf.autumn * (0.6 + t.r * 0.6))); if (sf.snow) tmpC.lerp(TREEC.bare, sf.snow).lerp(P.snow, sf.snow * 0.35); broad.setColorAt(t.i, tmpC); }
+  }
+  if (con.instanceColor) con.instanceColor.needsUpdate = true; if (broad.instanceColor) broad.instanceColor.needsUpdate = true;
+}
+
+// ---------- постройки ----------
+const L = (c, o) => new THREE.MeshLambertMaterial(Object.assign({ color: c, flatShading: true }, o || {}));
+const M = { plaster: L(0xdccfae), daub: L(0xc9b78c), timber: L(0x5a4332), wood: L(0x8a6a48), woodD: L(0x6a4f36), stone: L(0xb3ada0), stoneL: L(0xc9c3b4), stoneD: L(0x8f8a80), door: L(0x3f2d20), gold: L(0xd9b23a), white: L(0xe9e2d0), fire: new THREE.MeshBasicMaterial({ color: 0xffa040 }), iron: L(0x4a4a50), cloth: [L(0x9c2a1c), L(0x2a4b86), L(0xc9a02e), L(0x4d7a3a)], banner: new THREE.MeshLambertMaterial({ color: 0x9c2a1c, side: THREE.DoubleSide }) };
+const ROOF = { thatch: 0xc2a45c, thatchD: 0x9a8248, tile: 0xa5482f, tileD: 0x8a3f2c, slate: 0x56606e, slateD: 0x4a4f5a };
+const roofMats = {}; for (const k in ROOF) { roofMats[k] = L(ROOF[k]); roofMats[k].userData.base = C(ROOF[k]); }
+function box(w, h, d, m, x, y, z) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x || 0, y || 0, z || 0); b.castShadow = true; b.receiveShadow = true; return b; }
+function gable(w, h, d) { const g = new THREE.BufferGeometry(), x = w / 2, z = d / 2; g.setAttribute('position', new THREE.Float32BufferAttribute([-x, 0, z, x, 0, z, x, h, 0, -x, 0, z, x, h, 0, -x, h, 0, x, 0, -z, -x, 0, -z, -x, h, 0, x, 0, -z, -x, h, 0, x, h, 0, -x, 0, -z, -x, 0, z, -x, h, 0, x, 0, z, x, 0, -z, x, h, 0], 3)); g.computeVertexNormals(); return g; }
+function house(g, o) { // дверь смотрит на +z
+  g.add(box(o.w, o.h, o.d, o.wall, 0, o.h / 2, 0));
+  const r = new THREE.Mesh(o.ridgeZ ? gable(o.d + 0.35, o.rh, o.w + 0.35) : gable(o.w + 0.35, o.rh, o.d + 0.35), o.roof); if (o.ridgeZ) r.rotation.y = Math.PI / 2; r.position.y = o.h; r.castShadow = true; r.receiveShadow = true; g.add(r);
+  g.add(box(0.36, 0.62, 0.06, M.door, o.doorX || 0, 0.31, o.d / 2 + 0.02));
+  const win = g.userData.win; const wy = o.winY || o.h * 0.62;
+  for (const sx of o.wins || [-1, 1]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.05), win).translateX(sx * o.w * 0.3).translateY(wy).translateZ(o.d / 2 + 0.02));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.24), win).translateX(o.w / 2 + 0.02).translateY(wy)); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.26, 0.24), win).translateX(-o.w / 2 - 0.02).translateY(wy));
+  if (o.chim) g.add(box(0.28, o.rh + 0.35, 0.28, M.stoneD, o.w * 0.28, o.h + (o.rh + 0.35) / 2 - 0.1, -o.d * 0.15));
+}
+const bGroup = new THREE.Group(), bMeshes = new Map(); let wheel = null, flags = [];
+function makeBuilding(b) {
+  const g = new THREE.Group(); g.userData.win = new THREE.MeshBasicMaterial({ color: 0x2a2018 }); g.userData.b = b;
+  const ew = b.side === 'E' || b.side === 'W', fw = (ew ? b.h : b.w), fd = (ew ? b.w : b.h); const r = b.id * 7.3 % 1;
+  switch (b.type) {
+    case 'cottage': house(g, { w: 2.25, h: 0.95, d: 1.75, rh: 1.05, wall: b.id % 2 ? M.daub : M.plaster, roof: b.id % 3 ? roofMats.thatch : roofMats.thatchD, chim: false }); g.add(box(0.5, 0.3, 0.3, M.woodD, -1.25, 0.15, 0.4)); break;
+    case 'hut': house(g, { w: 1.9, h: 0.8, d: 1.6, rh: 1.1, wall: M.wood, roof: roofMats.thatchD, wins: [1] }); g.add(box(0.55, 0.35, 0.35, M.woodD, 1.15, 0.17, 0.2)); break;
+    case 'townhouse': house(g, { w: 2.3, h: 1.75, d: 2.1, rh: 1.0, wall: M.plaster, roof: b.id % 2 ? roofMats.tile : roofMats.tileD, chim: true, winY: 1.25 }); g.add(box(2.36, 0.08, 2.16, M.timber, 0, 0.9, 0)); g.add(box(2.34, 0.85, 2.14, M.stoneL, 0, 0.425, 0)); g.add(box(0.36, 0.62, 0.06, M.door, 0, 0.31, 1.1)); break;
+    case 'tavern': house(g, { w: 3.3, h: 1.7, d: 3.0, rh: 1.3, wall: M.daub, roof: roofMats.tileD, chim: true, winY: 1.2, wins: [-1, 1] }); g.add(box(3.36, 0.1, 3.06, M.timber, 0, 0.85, 0)); g.add(box(0.06, 1.3, 0.06, M.timber, 1.0, 0.65, 1.75)); g.add(box(0.5, 0.36, 0.05, M.cloth[2], 1.0, 1.15, 1.75)); break;
+    case 'smithy': house(g, { w: 2.3, h: 1.1, d: 2.0, rh: 0.9, wall: M.stone, roof: roofMats.slateD, chim: true, wins: [-1] }); g.add(box(0.5, 0.4, 0.3, M.fire, 0.65, 0.4, 1.02)); g.add(box(0.3, 0.3, 0.2, M.iron, -0.9, 0.15, 1.4)); break;
+    case 'bakery': house(g, { w: 2.3, h: 1.2, d: 2.0, rh: 0.95, wall: M.plaster, roof: roofMats.tile, chim: true }); g.add(box(0.9, 0.08, 0.5, M.cloth[0], 0.6, 0.75, 1.3)); g.add(box(0.8, 0.4, 0.4, M.wood, 0.6, 0.2, 1.3)); break;
+    case 'mill': { house(g, { w: 2.3, h: 1.5, d: 2.2, rh: 1.0, wall: M.stoneL, roof: roofMats.thatchD, winY: 1.0 }); wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.3, 10), M.woodD); wheel.rotation.x = Math.PI / 2; const wg = new THREE.Group(); wg.add(wheel); for (let k = 0; k < 5; k++) { const sp = box(1.9, 0.07, 0.34, M.wood); sp.rotation.z = k * Math.PI / 5; wg.add(sp); } wg.position.set(0, 0.55, -1.35); wg.castShadow = true; g.add(wg); wheel = wg; break; }
+    case 'church': {
+      house(g, { w: 2.9, h: 2.0, d: 5.2, rh: 1.7, wall: M.stoneL, roof: roofMats.slate, ridgeZ: true, wins: [] }); const win = g.userData.win;
+      for (let k = -2; k <= 1; k++) { g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.75, 0.3), win).translateX(1.47).translateY(1.2).translateZ(k * 1.1 + 0.2)); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.75, 0.3), win).translateX(-1.47).translateY(1.2).translateZ(k * 1.1 + 0.2)); }
+      g.add(box(1.7, 4.3, 1.7, M.stone, 0, 2.15, 2.55)); const sp = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.9, 4), roofMats.slate); sp.rotation.y = Math.PI / 4; sp.position.set(0, 5.25, 2.55); sp.castShadow = true; g.add(sp);
+      g.add(box(0.07, 0.6, 0.07, M.gold, 0, 6.45, 2.55)); g.add(box(0.34, 0.07, 0.07, M.gold, 0, 6.52, 2.55)); g.add(box(0.5, 0.8, 0.06, M.door, 0, 0.4, 3.42)); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, 0.05), win).translateY(2.9).translateZ(3.42)); break;
+    }
+    case 'keep': {
+      g.add(box(4.1, 5.2, 4.1, M.stone, 0, 2.6, 0)); g.add(box(4.4, 0.25, 4.4, M.stoneD, 0, 5.2, 0)); const win = g.userData.win;
+      for (let k = -3; k <= 3; k++) for (const s of [-1, 1]) { if (k % 2) continue; g.add(box(0.5, 0.45, 0.4, M.stone, k * 0.65, 5.55, s * 2.0)); g.add(box(0.4, 0.45, 0.5, M.stone, s * 2.0, 5.55, k * 0.65)); }
+      for (const y of [1.9, 3.5]) for (const x of [-1.1, 0, 1.1]) { g.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, 0.05), win).translateX(x).translateY(y).translateZ(2.07)); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.55, 0.2), win).translateX(2.07).translateY(y).translateZ(x)); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.55, 0.2), win).translateX(-2.07).translateY(y).translateZ(x)); }
+      g.add(box(0.7, 1.0, 0.08, M.door, 0, 0.5, 2.07)); g.add(box(0.07, 2.2, 0.07, M.timber, 0, 6.6, 0)); const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), M.banner); fl.position.set(0.62, 7.3, 0); g.add(fl); flags.push(fl); break;
+    }
+    case 'barracks': house(g, { w: fw - 0.5, h: 1.3, d: fd - 0.6, rh: 0.9, wall: M.stone, roof: roofMats.slateD }); break;
+    case 'granary': house(g, { w: fw - 0.5, h: 1.5, d: fd - 0.6, rh: 1.1, wall: M.wood, roof: roofMats.thatch, wins: [] }); break;
+    case 'well': { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.42, 8), M.stone); c.position.y = 0.21; c.castShadow = true; g.add(c); g.add(box(0.06, 0.9, 0.06, M.timber, -0.3, 0.6, 0)); g.add(box(0.06, 0.9, 0.06, M.timber, 0.3, 0.6, 0)); const rf = new THREE.Mesh(gable(0.95, 0.3, 0.7), roofMats.thatchD); rf.position.y = 1.02; rf.castShadow = true; g.add(rf); break; }
+    default: house(g, { w: fw - 0.6, h: 1.1, d: fd - 0.6, rh: 0.9, wall: M.plaster, roof: roofMats.thatch });
+  }
+  g.rotation.y = b.side === 'S' ? 0 : b.side === 'N' ? Math.PI : b.side === 'E' ? Math.PI / 2 : -Math.PI / 2;
+  g.position.set(b.x + b.w / 2, hOf(S.th[b.dy * W + b.dx]), b.y + b.h / 2); if (b.type === 'cottage' || b.type === 'hut') g.rotation.y += (r - 0.5) * 0.12;
+  g.traverse(o => { if (o.isMesh && o.material !== g.userData.win && !o.material.isMeshBasicMaterial) { o.castShadow = true; o.receiveShadow = true; } });
+  bGroup.add(g); bMeshes.set(b.id, g); return g;
+}
+let graves = null, bonfire = null, sheep = null, sheepSt = [], lamp = null;
+function buildStatics() {
+  while (bGroup.children.length) bGroup.remove(bGroup.children[0]); bMeshes.clear(); flags = []; wheel = null; world.add(bGroup);
+  for (const b of S.blds) makeBuilding(b);
+  // стены замка
+  let x1 = 1e9, x2 = -1, y1 = 1e9, y2 = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (S.tt[y * W + x] === T.WALL) { x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y); }
+  if (x2 > 0) {
+    const base = hOf(S.th[y1 * W + x1]), wh = 2.3, cg = new THREE.Group(); const gx = S.blds[S.keep].dx;
+    const seg = (xa, za, xb, zb) => { const len = Math.hypot(xb - xa, zb - za), m = box(xb !== xa ? len : 0.8, wh, zb !== za ? len : 0.8, M.stone, (xa + xb) / 2, base + wh / 2, (za + zb) / 2); cg.add(m); };
+    seg(x1, y1 + 0.5, x2 + 1, y1 + 0.5); seg(x1 + 0.5, y1, x1 + 0.5, y2 + 1); seg(x2 + 0.5, y1, x2 + 0.5, y2 + 1); seg(x1, y2 + 0.5, gx, y2 + 0.5); seg(gx + 1, y2 + 0.5, x2 + 1, y2 + 0.5);
+    cg.add(box(1.6, 0.8, 1.0, M.stoneD, gx + 0.5, base + wh + 0.1, y2 + 0.5));
+    const mer = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.38, 0.95), M.stone, 80), d = new THREE.Object3D(); let n = 0;
+    for (let x = x1; x <= x2; x += 1) { if (x % 2) continue; for (const z of [y1, y2]) { if (z === y2 && Math.abs(x - gx) < 1) continue; d.position.set(x + 0.5, base + wh + 0.19, z + 0.5); d.rotation.y = 0; d.updateMatrix(); mer.setMatrixAt(n++, d.matrix); } }
+    for (let z = y1 + 1; z < y2; z += 1) { if (z % 2) continue; for (const x of [x1, x2]) { d.position.set(x + 0.5, base + wh + 0.19, z + 0.5); d.rotation.y = Math.PI / 2; d.updateMatrix(); mer.setMatrixAt(n++, d.matrix); } }
+    mer.count = n; mer.castShadow = true; cg.add(mer);
+    const tower = (x, z, r, h) => { const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 8), M.stone); t.position.set(x, base + h / 2, z); t.castShadow = true; t.receiveShadow = true; cg.add(t); const c = new THREE.Mesh(new THREE.ConeGeometry(r * 1.25, r * 1.5, 8), roofMats.slate); c.position.set(x, base + h + r * 0.75, z); c.castShadow = true; cg.add(c); };
+    tower(x1 + 0.5, y1 + 0.5, 1.15, 3.5); tower(x2 + 0.5, y1 + 0.5, 1.15, 3.5); tower(x1 + 0.5, y2 + 0.5, 1.15, 3.5); tower(x2 + 0.5, y2 + 0.5, 1.15, 3.5); tower(gx - 0.45, y2 + 0.6, 0.6, 3.1); tower(gx + 1.45, y2 + 0.6, 0.6, 3.1);
+    bGroup.add(cg);
+  }
+  // мост
+  const br = S.bridge, bl = br.x2 - br.x1 + 1.8, by = hOf(1) + 0.02; bGroup.add(box(bl, 0.14, 0.96, M.wood, (br.x1 + br.x2 + 1) / 2, by, br.y + 0.5)); bGroup.add(box(bl, 0.3, 0.07, M.woodD, (br.x1 + br.x2 + 1) / 2, by + 0.25, br.y + 0.06)); bGroup.add(box(bl, 0.3, 0.07, M.woodD, (br.x1 + br.x2 + 1) / 2, by + 0.25, br.y + 0.94));
+  for (let x = br.x1; x <= br.x2 + 1; x += 2) bGroup.add(box(0.16, 1.1, 0.16, M.timber, x, by - 0.4, br.y + 0.5));
+  // торговые ряды
+  S.spots.stall.forEach((s, i) => { const g = new THREE.Group(), y = hOf(S.th[s[1] * W + s[0]]); g.add(box(1.25, 0.07, 0.95, M.cloth[i % 4], 0, 1.05, 0)); for (const dx of [-0.55, 0.55]) for (const dz of [-0.4, 0.4]) g.add(box(0.06, 1.05, 0.06, M.timber, dx, 0.52, dz)); g.add(box(1.1, 0.42, 0.5, M.wood, 0, 0.21, -0.2)); g.position.set(s[0] + 0.5 + (s[0] < 42 ? -0.9 : 0.9), y, s[1] + 0.5); bGroup.add(g); });
+  // погост
+  const gr = S.grave, gy = hOf(S.th[gr.y * W + gr.x]); for (const [x, z, w, d] of [[gr.x + gr.w / 2, gr.y + gr.h, gr.w, 0.14], [gr.x, gr.y + gr.h / 2, 0.14, gr.h], [gr.x + gr.w, gr.y + gr.h / 2, 0.14, gr.h], [gr.x + gr.w / 2 + 1.2, gr.y, gr.w - 2.4, 0.14]]) bGroup.add(box(w, 0.32, d, M.stoneD, x, gy + 0.16, z));
+  graves = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.42, 0.09), M.stoneL, 160); graves.castShadow = true; bGroup.add(graves); updateGraves();
+  // пастбище и овцы
+  const pa = S.pasture, py = hOf(S.th[pa.y * W + pa.x]); for (const [x, z, w, d] of [[pa.x + pa.w / 2, pa.y, pa.w, 0.06], [pa.x + pa.w / 2, pa.y + pa.h, pa.w, 0.06], [pa.x, pa.y + pa.h / 2, 0.06, pa.h], [pa.x + pa.w, pa.y + pa.h / 2, 0.06, pa.h]]) { bGroup.add(box(w, 0.06, d, M.woodD, x, py + 0.36, z)); bGroup.add(box(w, 0.06, d, M.woodD, x, py + 0.2, z)); }
+  const sg = new THREE.BoxGeometry(0.42, 0.26, 0.24); sg.translate(0, 0.22, 0); sheep = new THREE.InstancedMesh(sg, L(0xece6d6), 14); sheep.castShadow = true; sheep.frustumCulled = false; bGroup.add(sheep);
+  sheepSt = []; for (let i = 0; i < 14; i++) sheepSt.push({ x: pa.x + 0.6 + hash(i, 1, 5) * (pa.w - 1.2), z: pa.y + 0.6 + hash(i, 2, 5) * (pa.h - 1.2), tx: 0, tz: 0, w: 0, r: 0, y: py }); sheepSt.forEach(s => { s.tx = s.x; s.tz = s.z; });
+  // костёр и фонарь таверны
+  bonfire = new THREE.Group(); const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.3, 6), M.fire); f1.position.y = 0.65; bonfire.add(f1); bonfire.add(box(1.0, 0.16, 0.2, M.timber, 0, 0.08, 0)); bonfire.add(box(0.2, 0.16, 1.0, M.timber, 0, 0.08, 0)); const pl = new THREE.PointLight(0xff8a3a, 60, 16, 1.6); pl.position.y = 1.2; bonfire.add(pl); bonfire.position.set(42.5, hOf(1), 55.2); bonfire.visible = false; bGroup.add(bonfire);
+  const tv = S.blds[S.tavern]; lamp = new THREE.PointLight(0xffb060, 0, 9, 1.6); lamp.position.set(tv.dx + 0.5, hOf(1) + 1.3, tv.dy + 0.5); bGroup.add(lamp);
+}
+function updateGraves() { const gr = S.grave, gy = hOf(S.th[gr.y * W + gr.x]), d = new THREE.Object3D(), n = Math.min(160, 9 + S.graves); for (let k = 0; k < n; k++) { const kk = k % 56; d.position.set(gr.x + 0.6 + (kk % 8) * 0.8 + hash(k, 1, 7) * 0.15, gy + 0.2, gr.y + 0.6 + Math.floor(kk / 8) * 0.62); d.rotation.set(0, (hash(k, 2, 7) - 0.5) * 0.4, (hash(k, 3, 7) - 0.5) * 0.12); d.updateMatrix(); graves.setMatrixAt(k, d.matrix); } graves.count = n; graves.instanceMatrix.needsUpdate = true; }
+function snowRoofs() { const s = seasonF().snow; for (const k in roofMats) { const m = roofMats[k]; m.color.copy(m.userData.base).lerp(P.snow, s * 0.8); } }
+
+// ---------- жители ----------
+const CAP = 1536; let slotN = 0;
+const bodyG = new THREE.CylinderGeometry(0.12, 0.2, 0.5, 6); bodyG.translate(0, 0.25, 0);
+const headG = new THREE.IcosahedronGeometry(0.135, 0); headG.translate(0, 0.62, 0);
+const hatG = new THREE.CylinderGeometry(0.06, 0.17, 0.13, 6); hatG.translate(0, 0.77, 0);
+const pm = () => new THREE.MeshLambertMaterial({ flatShading: true });
+const bodies = new THREE.InstancedMesh(bodyG, pm(), CAP), heads = new THREE.InstancedMesh(headG, pm(), CAP), hats = new THREE.InstancedMesh(hatG, pm(), CAP);
+for (const m of [bodies, heads, hats]) { m.castShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); }
+const ROLEC = { king: C(0x7a1f2b), queen: C(0x2c4a8a), prince: C(0xa33a2e), princess: C(0x4a6fb0), steward: C(0x2f4f3a), knight: C(0x9aa3ad), guard: C(0x8f2a22), priest: C(0x26221f), smith: C(0x5a4433), baker: C(0xe6dcc6), miller: C(0xd8d2c0), innkeeper: C(0xb08a2e), merchant: C(0x3d6b6b), minstrel: C(0xd9a520), woodcutter: C(0x3f5d33), fisher: C(0x5d7a8c), shepherd: C(0x9a9484), elder: C(0x8c8578) };
+const PEAS = [0x8a7550, 0x6f7b4a, 0x93714a, 0x7d6a58, 0x86684a].map(C), WOM = [0x7a5a6a, 0x4f6a8a, 0x8a4f3a, 0x5f7a5a, 0x8a7a4a].map(C), KID = [0xc98a4a, 0x7aa0b8, 0xb86a6a, 0x8ab07a].map(C), SKIN = [0xe2b98f, 0xd9a981, 0xecc7a0].map(C);
+const HATC = { king: C(0xd9b23a), queen: C(0xd9b23a), prince: C(0xd9b23a), princess: C(0xd9b23a), knight: C(0x6b7480), guard: C(0x6b7480), merchant: C(0x2b2118), minstrel: C(0xa3271c), baker: C(0xf2ecdc), shepherd: C(0xcdb36a), woodcutter: C(0x2f4526), steward: C(0x1f2f25) }, COIF = C(0xefe8d8), STRAW = C(0xcdb36a);
+const PX = [], PY = [], RY = [], dummy = new THREE.Object3D(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const WALKY = { plow: 1, sow: 1, weed: 1, hay: 1, reap: 1, thresh: 1, corvee: 1, chop: 1, smith: 1, sow_w: 1, wood: 1, train: 1, garden: 1, repair: 1, wash: 1, archery: 1, fish: 0 };
+function paintPeople() {
+  const royal = S.royalHH; slotN = 0;
+  for (const a of S.agents) {
+    if (!a.alive || slotN >= CAP) { a._s = -1; continue; } const s = a._s = slotN++; let c, hat = null;
+    if (a.age < 15) c = a.hh === royal ? (a.sex === 'm' ? ROLEC.prince : ROLEC.princess) : KID[a.id % 4];
+    else if (ROLEC[a.role]) { c = ROLEC[a.role]; hat = HATC[a.role] || null; if (a.sex === 'f' && !hat && a.role !== 'elder') hat = COIF; }
+    else if (a.role === 'house') { c = S.hhs[a.hh].kind === 'castle' ? ROLEC.princess : WOM[a.id % 5]; hat = a.spouse >= 0 || a.widow ? COIF : null; }
+    else { c = a.sex === 'f' ? WOM[a.id % 5] : PEAS[a.id % 5]; hat = a.sex === 'f' ? COIF : a.id % 3 === 0 ? STRAW : null; }
+    if (a.age < 15 && a.hh === royal) hat = HATC.king;
+    bodies.setColorAt(s, c); heads.setColorAt(s, SKIN[a.id % 3]); hats.setColorAt(s, hat || c); a._hat = !!hat;
+  }
+  for (const m of [bodies, heads, hats]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+}
+function storePrev() { const ag = S.agents; for (let i = 0; i < ag.length; i++) { PX[i] = ag[i].x; PY[i] = ag[i].y; } }
+const RX = [], RZ = [];
+function drawPeople(alpha, time, dt) {
+  const ag = S.agents, n = ag.length; let stale = false;
+  for (let i = 0; i < n; i++) {
+    const a = ag[i], s = a._s; if (s === undefined) { stale = true; continue; } if (s < 0) { RX[i] = undefined; continue; }
+    if (!a.alive || a.inside || a.away) { bodies.setMatrixAt(s, ZERO); heads.setMatrixAt(s, ZERO); hats.setMatrixAt(s, ZERO); RX[i] = undefined; continue; }
+    let px = PX[i], py = PY[i]; if (px === undefined || Math.abs(px - a.x) + Math.abs(py - a.y) > 2.5) { px = a.x; py = a.y; }
+    const walking = a.act === 'walk'; const jx = walking ? 0 : (hash(i, 1, 3) - 0.5) * 0.5, jz = walking ? 0 : (hash(i, 2, 3) - 0.5) * 0.5;
+    const tx = px + (a.x - px) * alpha + jx, tz = py + (a.y - py) * alpha + jz;
+    if (RX[i] === undefined) { RX[i] = tx; RZ[i] = tz; RY[i] = groundY(tx, tz); } else { const k = Math.min(1, dt * 14); RX[i] += (tx - RX[i]) * k; RZ[i] += (tz - RZ[i]) * k; }
+    const gy = groundY(RX[i], RZ[i]); RY[i] += (gy - RY[i]) * Math.min(1, dt * 9);
+    const sc = (a.age < 15 ? 0.5 + a.age * 0.03 : a.sex === 'f' ? 0.94 : 1) * 1.22; let y = RY[i], lean = 0;
+    if (walking) y += Math.abs(Math.sin(time * 9 + i)) * 0.05; else if (WALKY[a.act]) lean = Math.sin(time * 4.5 + i) * 0.28 + 0.2; else if (a.act === 'play' || a.act === 'bonfire' || a.act === 'feast' || a.act === 'wedding') y += Math.abs(Math.sin(time * 6 + i * 1.7)) * 0.09;
+    dummy.position.set(RX[i], y, RZ[i]); dummy.rotation.set(0, 0, 0); dummy.rotation.y = -a.dir + Math.PI / 2; dummy.rotation.x = lean; dummy.scale.set(sc, a.age > 64 ? sc * 0.93 : sc, sc); dummy.updateMatrix();
+    bodies.setMatrixAt(s, dummy.matrix); heads.setMatrixAt(s, dummy.matrix); hats.setMatrixAt(s, a._hat ? dummy.matrix : ZERO);
+  }
+  if (stale) paintPeople();
+  bodies.count = heads.count = hats.count = slotN; bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = hats.instanceMatrix.needsUpdate = true;
+}
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 28), new THREE.MeshBasicMaterial({ color: 0xffd35a, transparent: true, opacity: 0.95, depthTest: false })); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 5; ring.visible = false; scene.add(ring);
+const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.52, 28), new THREE.MeshBasicMaterial({ color: 0xff5a3a, transparent: true, opacity: 0.95, depthTest: false })); ring2.rotation.x = -Math.PI / 2; ring2.renderOrder = 5; ring2.visible = false; scene.add(ring2);
+function updateWindows(hr) {
+  const dark = hr < 6 || hr > 18.6; const awake = new Set(); if (dark) for (const a of S.agents) if (a.alive && a.inside && a.bld >= 0 && a.act !== 'sleep' && a.act !== 'infant') awake.add(a.bld);
+  for (const [id, g] of bMeshes) { const on = dark && (awake.has(id) || (id === S.keep && hr > 18.6 && hr < 22.5)); g.userData.win.color.setHex(on ? 0xffc76a : 0x2a2018); }
+  lamp.intensity = dark && hr > 16 && hr < 22.8 ? 22 : 0;
+  const day = Sim.dayOf(S); const ev = S.sched.find(e => e.kind === 'bonfire' && e.day === day); bonfire.visible = !!ev && hr >= ev.h0 - 0.3 && hr < ev.h1 + 0.3;
+}
+
+// ---------- надписи и реплики ----------
+const labels = $('#labels'), v3 = new THREE.Vector3();
+function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x * 0.5 + 0.5) * innerWidth, (-v3.y * 0.5 + 0.5) * innerHeight]; }
+let placeEls = [];
+function buildPlaces() { placeEls.forEach(e => e.el.remove()); placeEls = S.setts.map((st, i) => { const el = document.createElement('div'); el.className = 'place'; el.textContent = st.name; const sm = document.createElement('small'); sm.textContent = ['королевский замок', 'город и торг', 'деревня пахарей', 'деревня пахарей', 'рыбаки и мельница', 'хутор дровосеков'][i] || ''; el.appendChild(sm); labels.appendChild(el); return { el, x: st.cx + 0.5, z: i === 0 ? st.cy - 9 : st.cy - 1, y: i === 0 ? 8.5 : 3.6 }; }); }
+const says = []; const tagEl = document.createElement('div'); tagEl.className = 'tag'; labels.appendChild(tagEl);
+function addSay(id, text, chat) { const old = says.findIndex(s => s.id === id); if (old >= 0) { if (!chat) return; says[old].el.remove(); says.splice(old, 1); } if (says.length > (chat ? 24 : 9)) return; const el = document.createElement('div'); el.className = chat ? 'say chat' : 'say'; el.textContent = text; labels.appendChild(el); says.push({ id, el, t: chat ? 6 : 3.4 }); }
+function drawLabels(dt) {
+  const show = cam.zoom < 2.6;
+  for (const p of placeEls) { const [x, y] = toScreen(p.x, p.y, p.z); p.el.style.display = show ? '' : 'none'; if (show) { p.el.style.left = x + 'px'; p.el.style.top = y + 'px'; } }
+  for (let i = says.length - 1; i >= 0; i--) { const s = says[i]; s.t -= dt; const a = S.agents[s.id]; if (s.t <= 0 || !a || !a.alive || a.inside || RX[s.id] === undefined) { s.el.remove(); says.splice(i, 1); continue; } const [x, y] = toScreen(RX[s.id], RY[s.id] + 1.0, RZ[s.id]); s.el.style.left = x + 'px'; s.el.style.top = y + 'px'; s.el.style.opacity = Math.min(1, s.t * 2); }
+  if (ONLINE) drawPTags();
+  const a = S.agents[sel.agent]; if (a && a.alive && !a.inside && !a.away && RX[a.id] !== undefined) { const [x, y] = toScreen(RX[a.id], RY[a.id] + 1.05, RZ[a.id]); tagEl.style.display = ''; tagEl.style.left = x + 'px'; tagEl.style.top = (y - (says.some(s => s.id === a.id) ? 22 : 0)) + 'px'; tagEl.textContent = a.name; } else tagEl.style.display = 'none';
+}
+const ptags = new Map();
+function drawPTags() {
+  const seen = new Set();
+  for (const a of S.agents) { if (!a.pl || !a.on || !a.alive || a.inside || a.away || a.id === sel.agent || RX[a.id] === undefined) continue; let el = ptags.get(a.id); if (!el) { el = document.createElement('div'); el.className = 'tag pl'; el.textContent = a.name; labels.appendChild(el); ptags.set(a.id, el); } const [x, y] = toScreen(RX[a.id], RY[a.id] + 1.05, RZ[a.id]); el.style.left = x + 'px'; el.style.top = (y - (says.some(s => s.id === a.id) ? 22 : 0)) + 'px'; seen.add(a.id); }
+  for (const [id, el] of ptags) if (!seen.has(id)) { el.remove(); ptags.delete(id); }
+}
+
+// ---------- управление камерой и выбор ----------
+const sel = { agent: -1, bld: -1 };
+const cv = renderer.domElement, keys = {}; const ptrs = new Map(); let dragMoved = 0, pinch = null;
+function pan(dx, dy) { const upp = (40 / cam.zoom) / innerHeight, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), k = upp / Math.sin(cam.el); cam.x -= c * dx * upp + s * dy * k; cam.z -= -s * dx * upp + c * dy * k; cam.x = clamp(cam.x, 0, W); cam.z = clamp(cam.z, 0, H); cam.follow = -1; }
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button, sx: e.clientX, sy: e.clientY }); dragMoved = ptrs.size > 1 ? 99 : 0; pinch = null; cv.classList.add('drag'); });
+cv.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), an = Math.atan2(b.y - a.y, b.x - a.x); if (pinch) { cam.zoom = clamp(cam.zoom * d / pinch.d, 0.3, 5); let da = an - pinch.an; if (da > 3) da -= 6.283; if (da < -3) da += 6.283; cam.yaw -= da; } pinch = { d, an }; dragMoved = 99; return; }
+  dragMoved += Math.abs(dx) + Math.abs(dy); if (dragMoved < 5) return;
+  if (p.b === 2 || e.shiftKey) cam.yaw -= dx * 0.006; else pan(dx, dy);
+});
+const endPtr = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); pinch = null; if (!ptrs.size) cv.classList.remove('drag'); if (p && dragMoved < 5 && e.type === 'pointerup' && p.b === 0) click(e.clientX, e.clientY, e.ctrlKey || e.altKey || e.metaKey); };
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 5); }, { passive: false });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { select(-1); } });
+addEventListener('keyup', e => { keys[e.code] = false; });
+function keyCam(dt) { const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 5); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 5); }
+const ro = new THREE.Vector3(), rd = new THREE.Vector3();
+function groundHit(cx, cy) {
+  ro.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1, -1).unproject(camera); camera.getWorldDirection(rd);
+  let t = (ro.y - 9) / -rd.y; for (let k = 0; k < 2400; k++, t += 0.08) { const x = ro.x + rd.x * t, y = ro.y + rd.y * t, z = ro.z + rd.z * t; if (y < -0.6) break; const tx = Math.floor(x), ty = Math.floor(z); if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue; const tt = S.tt[ty * W + tx]; const h = hOf(S.th[ty * W + tx]) + (tt === T.BUILD ? 1.9 : tt === T.WALL ? 2.3 : 0); if (y <= h) return { tx, ty, build: tt === T.BUILD }; }
+  return null;
+}
+function click(cx, cy, e2) {
+  let best = -1, bd = clamp(16 * cam.zoom, 12, 44);
+  for (const a of S.agents) { if (!a.alive || a.inside || a.away || RX[a.id] === undefined) continue; const [x, y] = toScreen(RX[a.id], RY[a.id] + 0.4, RZ[a.id]); const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = a.id; } }
+  const me = S.agents[S.player];
+  if (best >= 0 && (e2 || !(me && best !== me.id))) { select(best); return; }
+  const g = groundHit(cx, cy);
+  if (me && me.alive) { if (best >= 0) { const o = S.agents[best]; doCmd('move', Math.floor(o.x), Math.floor(o.y)); toast('Идёте к: ' + Sim.full(o) + '. Подойдя, нажмите «Заговорить».'); return; } if (g) { const m = doCmd('move', g.tx, g.ty); if (m) toast(m); } return; }
+  if (g && g.build) { const b = S.blds.find(q => g.tx >= q.x && g.tx < q.x + q.w && g.ty >= q.y && g.ty < q.y + q.h); if (b) { selectB(b.id); return; } }
+  select(-1);
+}
+
+// ---------- миникарта ----------
+const mini = $('#mini canvas'), mctx = mini.getContext('2d'); let miniBase = null;
+function buildMini() { const im = mctx.createImageData(W, H), sf = seasonF(); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { tileColor(x, y, sf, tmpC2); const t = S.tt[y * W + x]; if (t === T.BUILD || t === T.WALL) tmpC2.setHex(0x3a2c20); tmpC2.convertLinearToSRGB(); const o = (y * W + x) * 4; im.data[o] = tmpC2.r * 255; im.data[o + 1] = tmpC2.g * 255; im.data[o + 2] = tmpC2.b * 255; im.data[o + 3] = 255; } miniBase = im; }
+function drawMini() { if (!miniBase) return; mctx.putImageData(miniBase, 0, 0); mctx.fillStyle = '#fff3c4'; for (const a of S.agents) if (a.alive && !a.inside && !a.away) mctx.fillRect(a.x | 0, a.y | 0, 1, 1); const p = S.agents[sel.agent]; if (p && p.alive) { mctx.fillStyle = '#ff4d2e'; mctx.fillRect((p.x | 0) - 1, (p.y | 0) - 1, 3, 3); } mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; const r = clamp(14 / cam.zoom, 3, 40); mctx.strokeRect(cam.x - r + 0.5, cam.z - r + 0.5, r * 2, r * 2); }
+const miniGo = e => { const r = mini.getBoundingClientRect(); cam.x = clamp((e.clientX - r.left) / r.width * W, 0, W); cam.z = clamp((e.clientY - r.top) / r.height * H, 0, H); cam.follow = -1; };
+mini.addEventListener('pointerdown', e => { mini.setPointerCapture(e.pointerId); miniGo(e); }); mini.addEventListener('pointermove', e => { if (e.buttons) miniGo(e); });
+
+// ---------- сеть: общий мир на сервере ----------
+let ws = null, netPace = 4, netAuto = false, netBooted = false, netOnline = 0, netRetry = 0, netUp = false, netUiT = 0;
+function netSend(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function netToken() {
+  let t = null; try { t = localStorage.getItem('eldmir.token'); } catch (e) { }
+  if (!t || !/^[a-f0-9]{32}$/.test(t)) { const b = new Uint8Array(16); crypto.getRandomValues(b); t = Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('eldmir.token', t); } catch (e) { } }
+  return t;
+}
+const blank = () => ({ rel: {}, mem: [], thought: '', kids: [], traits: [], x: 0, y: 0, dir: 0, act: 'idle', inside: true, bld: -1, wlab: '', task: '' });
+function applyCold(s, m) {
+  let rp = false;
+  if (m.a) { for (const r of m.a) { const cur = s.agents[r.id]; if (cur) Object.assign(cur, r); else s.agents[r.id] = Object.assign(blank(), r); } rp = true; }
+  if (m.hh) for (const r of m.hh) s.hhs[r.id] = r;
+  if (m.b) for (const r of m.b) s.blds[r.id] = r;
+  if (m.f) for (const r of m.f) s.fields[r.id] = r;
+  if (m.g) Object.assign(s, m.g);
+  if (m.ter) { s.tt = Uint8Array.from(m.ter.tt); s.th = Int8Array.from(m.ter.th); }
+  if (m.h) for (const r of m.h) { const a = s.agents[r[0]]; if (!a) continue; a.x = r[1] / 100; a.y = r[2] / 100; a.dir = r[3] / 100; a.act = r[4]; a.inside = !!(r[5] & 1); a.bld = r[6]; a.wlab = r[7] || ''; a.task = r[8] || ''; }
+  return rp;
+}
+function heroUI() {
+  const a = S && S.agents[S.player], has = !!(a && a.alive);
+  $('#makeForm').style.display = has ? 'none' : ''; $('#mkIntro').style.display = has ? 'none' : ''; $('#mine').style.display = has ? 'block' : 'none';
+  if (has) $('#mineText').textContent = 'Вы — ' + Sim.full(a) + ', ' + Sim.roleLabel(S, a) + ' из селения ' + S.setts[S.hhs[a.hh].sett].name + '. Когда вы выходите из игры, герой живёт сам: работает, ест, может жениться и состариться. Мир не ждёт.';
+  drawPlay();
+}
+function focusMe(zoom) { const a = S.agents[S.player]; if (!a) return; cam.x = a.x; cam.z = a.y; cam.follow = a.id; if (zoom) cam.zoom = Math.max(cam.zoom, 1.8); sel.agent = a.id; sel.bld = -1; cardKey = ''; netSend({ t: 'watch', id: a.id }); drawCard(); }
+$('#mineGo').addEventListener('click', () => focusMe(true));
+function netInit(m) {
+  const s = m.w; s.tt = Uint8Array.from(s.tt); s.th = Int8Array.from(s.th); s.agents = []; s.hhs = []; s.blds = []; s.fields = []; s.fx = []; s.log = m.log || []; s.sched = s.sched || []; applyCold(s, m);
+  s.player = m.you; netPace = m.pace || 4; netAuto = !!m.auto; netOnline = m.n || 0; acc = 0;
+  if (!netBooted) { netBooted = true; begin(s, m.note || null); } else { startWorld(s); if (m.note) toast(m.note, 9); }
+  heroUI(); if (s.player >= 0) focusMe(true);
+}
+function netStep(m) {
+  storePrev(); S.t = m.T; const rp = applyCold(S, m); acc = 0;
+  if (m.log) { for (const e of m.log) S.log.push(e); if (S.log.length > 400) S.log.splice(0, 100); }
+  if (m.fx) for (const f of m.fx) S.fx.push(f);
+  if (m.n !== undefined) netOnline = m.n;
+  if (rp) { paintPeople(); cardKey = ''; if (S.player >= 0 && !S.agents[S.player].alive) { S.player = -1; heroUI(); } }
+}
+function netMsg(ev) {
+  let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+  if (m.t === 's') { if (S) netStep(m); }
+  else if (m.t === 'init') netInit(m);
+  else if (!S) return;
+  else if (m.t === 'card') { const a = S.agents[m.a.id]; if (a) Object.assign(a, m.a); }
+  else if (m.t === 'you') { S.player = m.id; netAuto = false; heroUI(); focusMe(true); toast('Вы — ' + Sim.full(S.agents[m.id]) + '. Клик по земле — идти, кнопки внизу — жить. Ctrl+клик по жителю — узнать о нём.', 8); document.querySelector('#tabs button[data-pane="chron"]').click(); }
+  else if (m.t === 'msg') toast(m.text, m.sec || 5);
+  else if (m.t === 'auto') { netAuto = !!m.on; drawPlay(); }
+  else if (m.t === 'dead') { S.player = -1; heroUI(); toast(m.text, 10); }
+}
+function netStatus() { const el = $('#net'); el.classList.toggle('off', !netUp); $('#netN').textContent = netUp ? 'В мире сейчас: ' + netOnline : 'Нет связи'; $('#netS').textContent = netUp ? (S && S.player >= 0 ? (netAuto ? 'герой живёт сам' : 'вы в игре') : 'вы наблюдаете') : 'переподключаюсь…'; }
+function netTick(dt) { netUiT -= dt; if (netUiT <= 0) { netUiT = 1; netStatus(); } const box = $('#chatLog'), now = performance.now(); for (const p of [...box.children]) { const age = now - p._t; if (age > 22000) p.remove(); else if (age > 18000) p.style.opacity = 0; } }
+function addChat(id, text) { const a = S.agents[id]; if (!a) return; const box = $('#chatLog'), p = document.createElement('p'), b = document.createElement('b'); b.textContent = a.name; p.append(b, document.createTextNode(text)); p._t = performance.now(); box.appendChild(p); while (box.children.length > 6) box.firstChild.remove(); }
+function chatBox() {
+  const f = document.createElement('form'); f.id = 'chatForm'; const i = document.createElement('input'); i.maxLength = 80; i.placeholder = 'Сказать вслух — услышат все'; i.autocomplete = 'off'; i.setAttribute('aria-label', 'Сообщение'); const b = document.createElement('button'); b.className = 'act'; b.type = 'submit'; b.textContent = 'Сказать'; f.append(i, b);
+  f.addEventListener('submit', e => { e.preventDefault(); const v = i.value.trim(); if (v) { netSend({ t: 'chat', text: v }); i.value = ''; } }); return f;
+}
+function netConnect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onopen = () => { netUp = true; netRetry = 0; netSend({ t: 'hello', tok: netToken() }); netStatus(); };
+  ws.onmessage = netMsg;
+  ws.onclose = () => { netUp = false; netStatus(); if (!netBooted) $('#veilText').textContent = 'Нет связи с миром. Пробую ещё раз…'; setTimeout(netConnect, Math.min(8000, 700 * Math.pow(1.7, netRetry++))); };
+  ws.onerror = () => { };
+}
+function netStart() {
+  document.body.classList.add('online'); $('#pace').style.display = 'none'; $('#top').appendChild($('#net')); $('#net').style.display = ''; $('#veilText').textContent = 'Дорога в Элдмир…';
+  $('#mkIntro').textContent = 'Создайте своего жителя. Он придёт в Элдмир по тракту, получит дом и станет вашим. Этот мир общий: рядом живут другие игроки и две сотни жителей со своей волей.';
+  $('#hint').textContent = 'Тяните мышью — летать над миром · правая кнопка или Q/E — вращать · колесо — масштаб · вкладка «Свой герой» — войти в мир';
+  setSpeed(1); netConnect();
+}
+
+// ---------- интерфейс ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+let speed = 1, lastSpeed = 1;
+function setSpeed(v) { if (ONLINE) v = 1; speed = v; if (v) lastSpeed = v; document.querySelectorAll('#pace button[data-sp]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.sp === v))); }
+$('#pace').addEventListener('click', e => { const b = e.target.closest('button[data-sp]'); if (b) setSpeed(+b.dataset.sp); });
+let toastT = 0; function toast(msg, sec) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); toastT = sec || 4.5; }
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', String(x === b))); document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === b.dataset.pane)); if (b.dataset.pane === 'folk') drawFolk(); }));
+const MARK = { death: '†', birth: '✶', wed: '❦', crown: '♛', season: '☙', feast: '✦', road: '➳', build: '⌂', alms: '✚', work: '⚒', talk: '❧' };
+let chronKey = '';
+function drawChron() {
+  const lg = S.log, last = lg[lg.length - 1], key = lg.length + ':' + (last ? last.t + last.text.length : 0); if (key === chronKey) return; chronKey = key;
+  const box = $('#chron'), frag = document.createDocumentFragment(); let prevDay = -1;
+  for (let i = lg.length - 1, n = 0; i >= 0 && n < 70; i--, n++) {
+    const e = lg[i], p = document.createElement('p'), day = Math.floor(e.t / DAY); p.className = e.kind || '';
+    if (day !== prevDay) { const d = document.createElement('span'); d.className = 'd'; d.textContent = Sim.dateStr(S, e.t); p.appendChild(d); prevDay = day; }
+    const m = document.createElement('span'); m.className = 'm'; m.textContent = MARK[e.kind] || '·'; p.appendChild(m); p.appendChild(document.createTextNode(e.text));
+    if (e.ids && e.ids.length) { p.dataset.id = e.ids[0]; p.title = 'Показать на карте'; } frag.appendChild(p);
+  }
+  box.replaceChildren(frag);
+}
+$('#chron').addEventListener('click', e => { const p = e.target.closest('p[data-id]'); if (p) select(+p.dataset.id, true); });
+function drawFolk() {
+  if (!$('#folk').classList.contains('on')) return; const q = $('#folkQ').value.trim().toLowerCase(), box = $('#folkList'), frag = document.createDocumentFragment();
+  const by = S.setts.map(() => []); for (const a of S.agents) { if (!a.alive) continue; const st = S.hhs[a.hh].sett, lab = Sim.roleLabel(S, a); if (q && (Sim.full(a) + ' ' + lab + ' ' + S.setts[st].name).toLowerCase().indexOf(q) < 0) continue; by[st].push([a, lab]); }
+  by.forEach((l, i) => { if (!l.length) return; const h = document.createElement('h4'); h.textContent = S.setts[i].name + ' · ' + l.length; frag.appendChild(h); l.sort((x, y) => y[0].age - x[0].age); for (const [a, lab] of l) { const b = document.createElement('button'); b.dataset.id = a.id; const s = document.createElement('span'); s.textContent = cap(Sim.full(a)); const sm = document.createElement('small'); sm.textContent = lab + ', ' + a.age; b.append(s, sm); frag.appendChild(b); } });
+  if (!frag.childNodes.length) { const p = document.createElement('p'); p.textContent = 'Никого не нашлось.'; frag.appendChild(p); } box.replaceChildren(frag);
+}
+$('#folkQ').addEventListener('input', drawFolk);
+$('#folkList').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) select(+b.dataset.id, true); });
+
+function select(id, fly) { sel.agent = id; sel.bld = -1; cardKey = ''; if (ONLINE) netSend({ t: 'watch', id }); if (id < 0) { cam.follow = -1; $('#card').classList.remove('on'); return; } const a = S.agents[id]; if (fly && a) { if (a.alive && !a.away) { cam.x = a.x; cam.z = a.y; cam.follow = id; if (cam.zoom < 1.6) cam.zoom = 1.9; } } drawCard(); }
+function selectB(id) { if (ONLINE) netSend({ t: 'watch', id: -1 }); sel.bld = id; sel.agent = -1; cam.follow = -1; cardKey = ''; drawCard(); }
+const link = a => a ? '<a data-go="' + a.id + '"' + (a.alive ? '' : ' class="dead"') + '>' + esc(a.name) + (a.alive ? '' : ' †') + '</a>' : '';
+const need = (name, v) => '<div class="need ' + (v < 25 ? 'low' : v < 50 ? 'mid' : '') + '"><span>' + name + '</span><i><b style="width:' + Math.round(v) + '%"></b></i><span>' + Math.round(v) + '</span></div>';
+let cardKey = '';
+function drawCard() {
+  const card = $('#card'); let h = '';
+  if (sel.bld >= 0) {
+    const b = S.blds[sel.bld], hh = S.hhs[b.hh]; h = '<button class="x" data-x aria-label="Закрыть">×</button><h2>' + esc(b.name) + '</h2><div class="sub">' + esc(S.setts[b.sett].name) + '</div>';
+    if (b.id === S.tavern) h += '<div class="now"><b>Открыта до ночи</b><q>Эль, похлёбка и все слухи королевства.</q></div>';
+    if (b.id === S.granaryB) h += '<h3>Запасы</h3><dl><dt>Зерно</dt><dd>' + Math.round(S.granary) + ' мер</dd><dt>Казна</dt><dd>' + Math.round(S.treasury) + ' монет</dd></dl>';
+    if (b.id === S.churchB) h += '<h3>Десятина</h3><dl><dt>Зерно</dt><dd>' + Math.round(S.churchStore) + ' мер</dd><dt>Могил на погосте</dt><dd>' + (9 + S.graves) + '</dd></dl>';
+    if (hh && hh.members.length) { h += '<h3>Здесь живут</h3><ul>' + hh.members.map(i => S.agents[i]).sort((x, y) => y.age - x.age).map(a => '<li>' + link(a) + ' — ' + esc(Sim.roleLabel(S, a)) + ', ' + a.age + '</li>').join('') + '</ul>'; if (!hh.inst) h += '<h3>Двор</h3><dl><dt>Припасы</dt><dd>' + Math.round(hh.food) + ' мер</dd><dt>Монеты</dt><dd>' + Math.round(hh.coins) + '</dd></dl>'; }
+    else if (b.type === 'cottage' || b.type === 'hut' || b.type === 'townhouse') h += '<div class="now"><b>Дом пустует</b><q>Ждёт новых хозяев.</q></div>';
+    const inside = S.agents.filter(a => a.alive && a.inside && a.bld === b.id && !(hh && a.hh === hh.id)); if (inside.length) h += '<h3>Сейчас внутри</h3><ul>' + inside.slice(0, 14).map(a => '<li>' + link(a) + ' — ' + esc(Sim.actLabel(S, a)) + '</li>').join('') + '</ul>';
+  } else if (sel.agent >= 0) {
+    const a = S.agents[sel.agent]; if (!a) return; const hh = S.hhs[a.hh], st = S.setts[hh.sett], A = i => S.agents[i], me = ONLINE ? a.id === S.player : a.ctl;
+    h = '<button class="x" data-x aria-label="Закрыть">×</button><h2>' + esc(cap(Sim.full(a))) + '</h2><div class="sub">' + (a.pl ? '<b class="plr">' + (a.on ? 'игрок в сети' : 'герой игрока, живёт сам') + '</b> · ' : '') + esc(Sim.roleLabel(S, a)) + ', ' + a.age + ' ' + Sim.plural(a.age, 'год', 'года', 'лет') + ' · ' + esc(st.name) + '</div>';
+    if (!a.alive) { h += '<div class="now"><b>' + Sim.G(a, 'Умер', 'Умерла') + ' ' + esc(a.cause || '') + '</b><q>' + Sim.dateStr(S, a.diedT) + '. Покоится на погосте у церкви св. Освальда.</q></div>'; }
+    else {
+      h += '<div class="chips">' + a.traits.map(t => '<span>' + Sim.TRAITS[t][a.sex === 'm' ? 0 : 1] + '</span>').join('') + '</div>';
+      const where = a.inside && a.bld >= 0 ? ' · ' + S.blds[a.bld].name : '';
+      h += '<div class="now"><b>Сейчас: ' + esc(Sim.actLabel(S, a) + where) + '</b><q>' + esc(a.thought || '…') + '</q></div>';
+      h += '<h3>Состояние</h3>' + need('Сытость', a.sat) + need('Бодрость', a.rest) + need('Общение', a.soc) + need('Вера', a.pie) + need('Здоровье', a.hp);
+      h += '<h3>Дом и двор</h3><dl><dt>Дом</dt><dd><a data-b="' + a.home + '">' + esc(S.blds[a.home].name) + '</a></dd>' + (hh.kind === 'castle' ? '<dt>Стол</dt><dd>из королевского амбара</dd>' : '<dt>Припасы</dt><dd>' + Math.round(hh.food) + ' мер</dd>') + '<dt>Монеты</dt><dd>' + Math.round(hh.coins) + '</dd>' + (hh.field >= 0 ? '<dt>Надел</dt><dd>три полосы: озимь, ярь, пар</dd>' : '') + '</dl>';
+    }
+    const fam = []; if (a.spouse >= 0) fam.push(['Супруг' + Sim.G(a, 'а', ''), [A(a.spouse)]]); if (a.betro >= 0) fam.push([Sim.G(a, 'Невеста', 'Жених'), [A(a.betro)]]); if (a.father >= 0) fam.push(['Отец', [A(a.father)]]); if (a.mother >= 0) fam.push(['Мать', [A(a.mother)]]); if (a.kids.length) fam.push(['Дети', a.kids.map(A)]);
+    if (fam.length) h += '<h3>Семья</h3><dl>' + fam.map(f => '<dt>' + f[0] + '</dt><dd>' + f[1].map(link).join(', ') + '</dd>').join('') + '</dl>';
+    if (a.alive) { const fr = Object.keys(a.rel).map(k => [A(+k), a.rel[k]]).filter(x => x[0] && x[0].alive && x[1] > 4 && x[0].hh !== a.hh).sort((x, y) => y[1] - x[1]).slice(0, 4); if (fr.length) h += '<h3>Близкие люди</h3><dl>' + fr.map(x => '<dt>' + link(x[0]) + '</dt><dd>' + esc(Sim.roleLabel(S, x[0])) + ' · приязнь ' + Math.round(x[1]) + '</dd>').join('') + '</dl>'; }
+    if (a.mem.length) h += '<h3>Память</h3><ul>' + a.mem.slice().reverse().map(m => '<li><small>' + Sim.dateStr(S, m.t) + '</small>' + esc(m.text) + '</li>').join('') + '</ul>';
+    if (a.alive) h += '<div class="btns"><button class="act ghost" data-follow>' + (cam.follow === a.id ? 'Не следить' : 'Следить') + '</button>' + (ONLINE ? '' : me ? '<button class="act red" data-release>Отпустить</button>' : a.age >= 5 ? '<button class="act" data-play>Играть за ' + Sim.G(a, 'него', 'неё') + '</button>' : '') + '</div>';
+  } else { card.classList.remove('on'); return; }
+  if (h !== cardKey) { const top = card.scrollTop; card.innerHTML = h; card.scrollTop = top; cardKey = h; } card.classList.add('on');
+}
+$('#card').addEventListener('click', e => {
+  const t = e.target; if (t.closest('[data-x]')) return select(-1);
+  const go = t.closest('[data-go]'); if (go) return select(+go.dataset.go, true);
+  const gb = t.closest('[data-b]'); if (gb) { const b = S.blds[+gb.dataset.b]; cam.x = b.x + b.w / 2; cam.z = b.y + b.h / 2; return selectB(b.id); }
+  const a = S.agents[sel.agent]; if (!a) return;
+  if (t.closest('[data-follow]')) { cam.follow = cam.follow === a.id ? -1 : a.id; cardKey = ''; drawCard(); }
+  if (t.closest('[data-play]')) { const prev = S.agents[S.player]; if (prev) Sim.control(S, prev, false); Sim.control(S, a, true); S.player = a.id; cam.follow = a.id; drawPlay(); cardKey = ''; drawCard(); toast('Вы — ' + Sim.full(a) + '. Клик по земле — идти туда. Внизу — что можно делать.', 6); }
+  if (t.closest('[data-release]')) { Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); toast(cap(Sim.full(a)) + ' снова живёт своим умом.'); }
+});
+const PLAY = [['work', 'Работать'], ['eat', 'Поесть'], ['sleep', 'Спать'], ['home', 'Домой'], ['market', 'На торг'], ['tavern', 'В таверну'], ['pray', 'В церковь'], ['talk', 'Заговорить']];
+function drawPlay() { const el = $('#play'), a = S.agents[S.player]; if (!a || !a.alive) { el.classList.remove('on'); $('#hint').style.display = ''; return; } $('#hint').style.display = 'none'; el.classList.add('on'); if (!el.firstChild) { const b = document.createElement('b'); el.appendChild(b); for (const [k, l] of PLAY) { const bt = document.createElement('button'); bt.className = 'act ghost'; bt.dataset.cmd = k; bt.textContent = l; el.appendChild(bt); } const r = document.createElement('button'); r.className = 'act red'; r.dataset.cmd = 'release'; r.textContent = ONLINE ? 'Жить самому' : 'Отпустить'; r.title = ONLINE ? 'Герой живёт своим умом, пока вы не дадите новую команду' : ''; el.appendChild(r); if (ONLINE) el.appendChild(chatBox()); } const hh = S.hhs[a.hh]; el.firstChild.textContent = 'Вы — ' + Sim.full(a) + (ONLINE && netAuto ? ' (живёт сам)' : '') + ' · ' + Sim.actLabel(S, a) + (ONLINE && a.sat !== undefined ? ' · сытость ' + Math.round(a.sat) + ' · бодрость ' + Math.round(a.rest) : '') + ' · монет ' + Math.round(hh.coins) + ' · припасов ' + Math.round(hh.food); }
+$('#play').addEventListener('click', e => { const b = e.target.closest('button[data-cmd]'), a = S.agents[S.player]; if (!b || !a) return; if (b.dataset.cmd === 'release') { if (ONLINE) { netSend({ t: 'auto' }); return; } Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); return; } const m = doCmd(b.dataset.cmd); if (m) toast(m); drawPlay(); });
+function doCmd(cmd, x, y) { if (ONLINE) { netSend({ t: 'cmd', c: cmd, x, y }); return ''; } return Sim.command(S, S.agents[S.player], cmd, x, y); }
+$('#makeForm').addEventListener('submit', e => {
+  e.preventDefault(); const sex = $('#mkSex').value; let name = $('#mkName').value.trim().replace(/[^\p{L}\- ]/gu, '').slice(0, 14); if (!name) name = sex === 'm' ? 'Уилфред' : 'Эдит';
+  if (ONLINE) { netSend({ t: 'join', name: cap(name), sex, role: $('#mkRole').value, sett: +$('#mkSett').value }); return; }
+  const prev = S.agents[S.player]; if (prev) Sim.control(S, prev, false);
+  const a = Sim.spawnPlayer(S, { name: cap(name), sex, role: $('#mkRole').value, sett: +$('#mkSett').value }); if (!a) return toast('Свободной земли под дом не нашлось.');
+  S.player = a.id; paintPeople(); sel.agent = a.id; sel.bld = -1; cam.x = a.x; cam.z = a.y; cam.follow = a.id; cam.zoom = Math.max(cam.zoom, 1.7); cardKey = ''; drawCard(); drawPlay(); toast('Вы — ' + Sim.full(a) + '. Впереди новый дом. Клик по земле — идти, кнопки внизу — жить.', 7);
+});
+$('#btnNew').addEventListener('click', () => $('#ask').classList.add('on')); $('#askNo').addEventListener('click', () => $('#ask').classList.remove('on'));
+$('#askYes').addEventListener('click', () => { $('#ask').classList.remove('on'); try { localStorage.removeItem(KEY); } catch (e) { } startWorld(Sim.create((Math.random() * 1e9) | 0)); toast('Новый мир. Год ' + Sim.Y0 + ', король Эдмунд II на троне.'); });
+function drawTop() {
+  const m = S.t % DAY, hh = String((m / 60) | 0).padStart(2, '0'), mm = String(m % 60).padStart(2, '0'); $('#clock').textContent = hh + ':' + mm;
+  const day = Sim.dayOf(S); $('#date').textContent = Sim.dateStr(S) + ' · ' + Sim.WDAYS[day % 7];
+}
+function drawRealm() { let pop = 0; for (const a of S.agents) if (a.alive) pop++; const k = S.agents[S.king]; $('#realm').textContent = 'Жителей ' + pop + ' · казна ' + Math.round(S.treasury) + ' мон. · амбар ' + Math.round(S.granary) + ' мер · на троне ' + (k ? Sim.title(k) + k.name : '—'); }
+
+// ---------- сохранение ----------
+function saveWorld() { if (TEST || ONLINE) return; try { localStorage.setItem(KEY, '{"at":' + Date.now() + ',"s":' + Sim.save(S) + '}'); } catch (e) { } }
+function loadWorld() { try { const raw = localStorage.getItem(KEY); if (!raw) return null; const o = JSON.parse(raw), s = Sim.load(o.s); return s ? { S: s, at: o.at } : null; } catch (e) { return null; } }
+addEventListener('visibilitychange', () => { if (document.hidden && S) saveWorld(); });
+
+// ---------- цикл ----------
+function startWorld(s) {
+  S = s; PX.length = PY.length = RX.length = RZ.length = RY.length = 0; says.forEach(x => x.el.remove()); says.length = 0; sel.agent = sel.bld = -1; chronKey = cardKey = ''; lastTint = lastDay = -1;
+  buildTerrain(); buildTrees(); buildStatics(); buildPlaces(); paintPeople(); snowRoofs(); buildMini(); storePrev(); drawChron(); drawRealm(); drawTop(); drawPlay(); $('#card').classList.remove('on'); resize();
+}
+let acc = 0, lastT = 0, lastTint = -1, lastDay = -1, uiT = 0, slowT = 0, saveT = 0, clock = 0;
+function handleFx() {
+  for (const f of S.fx) {
+    if (f.k === 'say') { if (f.chat) { addChat(f.id, f.text); addSay(f.id, f.text, true); } else if (speed <= 4 && cam.zoom > 0.75) addSay(f.id, f.text); }
+    else if (f.k === 'build') { const b = S.blds[f.id]; makeBuilding(b); buildTerrain(); buildTrees(); buildMini(); }
+    else if (f.k === 'terrain') { buildTerrain(); buildTrees(); buildMini(); }
+    else if (f.k === 'grave') updateGraves();
+    else if (f.k === 'ctlDead') { if (ONLINE) continue; S.player = -1; toast('Ваш герой умер. Мир живёт дальше — выберите другого жителя или создайте нового.', 9); drawPlay(); }
+  }
+  S.fx.length = 0;
+}
+function tick(dt) {
+  clock += dt;
+  if (ONLINE) { acc = Math.min(1, acc + dt * netPace); netTick(dt); }
+  else if (speed > 0) { acc += dt * 4 * speed; let n = 0; while (acc >= 1 && n < 320) { storePrev(); Sim.step(S); acc -= 1; n++; } if (n >= 320) acc = 0; }
+  if (S.fx.length) handleFx();
+  const hr = (S.t % DAY + (speed ? acc : 0)) / 60; keyCam(dt);
+  const f = S.agents[cam.follow]; if (f && f.alive && !f.away) { const k = Math.min(1, dt * 4); cam.x += (f.x - cam.x) * k; cam.z += (f.y - cam.z) * k; }
+  placeCamera(); setLight(hr);
+  const tint = Math.floor(S.t / 180); if (tint !== lastTint) { lastTint = tint; colorTerrain(); colorTrees(); snowRoofs(); paintPeople(); buildMini(); }
+  const day = Sim.dayOf(S); if (day !== lastDay) { if (lastDay >= 0) saveWorld(); lastDay = day; }
+  drawPeople(speed ? acc : 1, clock, dt);
+  if (wheel) wheel.rotation.z -= dt * 0.9 * Math.min(4, speed || 0); for (const fl of flags) fl.rotation.y = Math.sin(clock * 2.2) * 0.35;
+  if (bonfire.visible) { const s = 1 + Math.sin(clock * 13) * 0.12; bonfire.children[0].scale.set(s, 1 + Math.sin(clock * 17) * 0.18, s); }
+  for (let i = 0; i < sheepSt.length; i++) { const s = sheepSt[i]; s.w -= dt * (speed ? 1 : 0); if (s.w <= 0) { s.w = 3 + hash(i, (clock * 10) | 0, 9) * 9; s.tx = S.pasture.x + 0.6 + hash(i, (clock * 7) | 0, 11) * (S.pasture.w - 1.2); s.tz = S.pasture.y + 0.6 + hash(i, (clock * 5) | 0, 12) * (S.pasture.h - 1.2); } const dx = s.tx - s.x, dz = s.tz - s.z, d = Math.hypot(dx, dz); if (d > 0.05 && speed) { s.x += dx / d * dt * 0.35; s.z += dz / d * dt * 0.35; s.r = Math.atan2(-dz, dx); } dummy.position.set(s.x, s.y, s.z); dummy.rotation.set(0, s.r, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); sheep.setMatrixAt(i, dummy.matrix); } sheep.instanceMatrix.needsUpdate = true;
+  const sa = S.agents[sel.agent]; ring.visible = !!(sa && sa.alive && !sa.inside && !sa.away && RX[sa.id] !== undefined); if (ring.visible) { ring.position.set(RX[sa.id], RY[sa.id] + 0.04, RZ[sa.id]); const p = 1 + Math.sin(clock * 5) * 0.07; ring.scale.set(p, p, p); }
+  const me = S.agents[S.player]; ring2.visible = !!(me && me.alive && !me.inside && RX[me.id] !== undefined); if (ring2.visible) ring2.position.set(RX[me.id], RY[me.id] + 0.05, RZ[me.id]);
+  renderer.render(scene, camera); drawLabels(dt);
+  uiT -= dt; if (uiT <= 0) { uiT = 0.25; drawTop(); updateWindows(hr); drawMini(); if (sel.agent >= 0 || sel.bld >= 0) drawCard(); drawChron(); if (S.player >= 0) drawPlay(); }
+  slowT -= dt; if (slowT <= 0) { slowT = 2; drawRealm(); drawFolk(); }
+  saveT += dt; if (saveT > 90) { saveT = 0; saveWorld(); }
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('#toast').classList.remove('on'); }
+}
+function loop(now) { const dt = Math.min(0.1, (now - lastT) / 1000 || 0.016); lastT = now; tick(dt); requestAnimationFrame(loop); }
+dummy.rotation.order = 'YXZ';
+
+function begin(s, note) {
+  startWorld(s); $('#veil').style.display = 'none'; if (note) toast(note, 9);
+  setTimeout(() => { $('#hint').style.opacity = 0; }, 16000);
+  try { window.claude?.hot?.snapshot(() => ({ at: Date.now(), s: JSON.parse(Sim.save(S)) })); } catch (e) { }
+  if (TEST) { window.__game = { get S() { return S; }, cam, tick, select, selectB, setSpeed, Sim, click, steps(n) { for (let i = 0; i < n; i++) { storePrev(); Sim.step(S); } handleFx(); } }; tick(0.016); return; }
+  requestAnimationFrame(t => { lastT = t; requestAnimationFrame(loop); });
+}
+function boot(hot) {
+  let saved = null; if (hot && hot.s) { const s = Sim.load(hot.s); if (s) saved = { S: s, at: hot.at }; } if (!saved && !TEST) saved = loadWorld();
+  if (!saved) return begin(Sim.create(1247), null);
+  const s = saved.S, away = Math.max(0, (Date.now() - (saved.at || Date.now())) / 1000), mins = Math.min(28 * DAY, Math.floor(away * 4));
+  if (mins < 120) return begin(s, null);
+  const st0 = Object.assign({}, s.stats), total = mins; let left = mins;
+  const chunk = () => { const n = Math.min(left, 480); for (let i = 0; i < n; i++) { Sim.step(s); s.fx.length = 0; } left -= n; $('#veilText').textContent = 'Пока вас не было, в Элдмире шла жизнь. Писец дописывает летопись: ' + Math.round((1 - left / total) * 100) + '%'; if (left > 0) setTimeout(chunk, 0); else { const d = Math.round(total / DAY * 10) / 10; begin(s, 'Пока вас не было, прошло ' + (d >= 1 ? Math.round(d) + ' ' + Sim.plural(Math.round(d), 'день', 'дня', 'дней') : Math.round(total / 60) + ' ч') + ': родилось ' + (s.stats.births - st0.births) + ', умерло ' + (s.stats.deaths - st0.deaths) + ', свадеб ' + (s.stats.weddings - st0.weddings) + '. Подробности — в летописи.'); } };
+  chunk();
+}
+if (ONLINE) netStart(); else window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+
+</script>
+</body>
+</html>
