@@ -26,7 +26,7 @@ button{font:inherit;color:inherit}
 <style>
 #stage{position:fixed;inset:0}
 #stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;filter:saturate(.74) contrast(1.14) sepia(.1) brightness(.97)}
-body.fp #hint{display:none}body.fp #stage::before{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,240,200,.85);box-shadow:0 0 4px #000;z-index:1;pointer-events:none}
+body.fp #hint,body.fp #side,body.fp #card,body.fp #mini{display:none!important}body.fp #play{left:50%;right:auto;transform:translateX(-50%);width:min(760px,calc(100vw - 24px));opacity:.82}body.fp #chatLog{left:12px;right:12px}body.fp #stage::before{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,240,200,.85);box-shadow:0 0 4px #000;z-index:1;pointer-events:none}
 #stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 47%,transparent 42%,rgba(4,5,9,.34) 76%,rgba(2,2,5,.74) 100%)}
 #stage canvas.drag{cursor:grabbing}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -1146,6 +1146,7 @@ function command(S, a, cmd, x, y) {
     case 'market': { const p = pick(S, S.spots.square); go(S, a, p[0], p[1], 'buy', 40, { wlab: 'идёт на торг' }); return ''; }
     case 'hit': {
       if (a.inside) return 'В доме драться тесно. Выйдите на улицу.'; let best = null, bd = 1.9; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
+      if (x >= 0 && S.agents[x] && S.agents[x] !== a) { const o = S.agents[x]; if (o.alive && !o.inside && !o.away && Math.hypot(o.x - a.x, o.y - a.y) < 2.5) best = o; }
       if (!best) return 'Бить некого. Подойдите к кому-нибудь вплотную.'; return strike(S, a, best, true);
     }
     case 'talk': {
@@ -1210,6 +1211,8 @@ function justice(S) {
     else { const fine = Math.min(Math.floor(hh.coins), 8); hh.coins -= fine; S.treasury += fine; a.hp = Math.max(5, a.hp - 12); a.wanted = 0; a.crime = 0; S.fx.push({ k: 'hit', id: a.id, by: g.id, nx: 0, ny: 0 }); log(S, 'Стража разняла драку. ' + cap(full(a)) + ' ' + G(a, 'получил', 'получила') + ' палок и ' + G(a, 'заплатил', 'заплатила') + ' штраф: ' + fine + ' ' + plural(fine, 'монета', 'монеты', 'монет') + '.', [a.id], 'talk'); }
   }
 }
+// прямое управление: игрок сам ведёт героя, сервер проверяет, что туда можно встать
+function place(S, a, x, y, dir, moving) { if (!a || !a.alive || a.away) return false; const tx = Math.floor(x), ty = Math.floor(y); if (!inb(tx, ty) || WALKC[S.tt[idx(tx, ty)]] === 0) return false; a.x = x; a.y = y; a.dir = dir; a.path = null; a.q = null; a.inside = false; a.bld = -1; a.act = moving ? 'walk' : 'idle'; a.wlab = ''; a.until = S.t + 3; return true; }
 function eyesOn(S, a) { return a.inside ? 0 : witnesses(S, a.x, a.y, a, null).length; }
 // ---------- своё поселение в диких землях ----------
 function found(S, a, name) {
@@ -1258,7 +1261,7 @@ function prune(S) {
   }
 }
 
-root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, eyesOn, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
+root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, eyesOn, place, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
 })(typeof window!=='undefined'?window:globalThis);
 
 </script>
@@ -1282,8 +1285,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = C(0x5f6a73); scene.fog = new THREE.Fog(0x5f6a73, 300, 380);
-const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900), camP = new THREE.PerspectiveCamera(74, 1, 0.06, 600); let camera = camO, fp = false, fpYaw = 0, fpPitch = -0.06, fpMoveT = 0;
-function setFP(on) { const me = S && S.agents[S.player]; if (on && (!me || !me.alive)) { on = false; } fp = on; camera = on ? camP : camO; if (on) { fpYaw = Math.atan2(Math.cos(me.dir), Math.sin(me.dir)); fpPitch = -0.06; cam.follow = me.id; } document.body.classList.toggle('fp', on); }
+const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900), camP = new THREE.PerspectiveCamera(74, 1, 0.06, 600); let camera = camO, fp = false, fpYaw = 0, fpPitch = -0.06, fpMoveT = 0, fpDirectT = 0, fpSendT = 0, fpBob = 0;
+function setFP(on) { const me = S && S.agents[S.player]; if (on && (!me || !me.alive)) { on = false; } fp = on; camera = on ? camP : camO; if (on) { fpYaw = Math.atan2(Math.cos(me.dir), Math.sin(me.dir)); fpPitch = -0.06; cam.follow = me.id; try { cv.requestPointerLock(); } catch (e) { } } else { fpDirectT = 0; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { } } document.body.classList.toggle('fp', on); }
 const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
 const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x6b5a3c, 1.5);
 scene.add(sun, sun.target, hemi);
@@ -1292,7 +1295,7 @@ const cam = { x: 42, z: 50, yaw: Math.PI / 4, zoom: 1.3, el: 0.66, follow: -1 };
 const groundY = (x, z) => { const tx = clamp(Math.floor(x), 0, W - 1), ty = clamp(Math.floor(z), 0, H - 1); return hOf(S.th[ty * W + tx]); };
 function placeCamera() {
   const w = renderer.domElement.clientWidth || innerWidth, h = renderer.domElement.clientHeight || innerHeight, a = w / h, hh = 20 / cam.zoom;
-  if (fp) { const me = S.agents[S.player]; if (!me || !me.alive || me.away) setFP(false); else { const x = RX[me.id] !== undefined ? RX[me.id] : me.x, z = RX[me.id] !== undefined ? RZ[me.id] : me.y, y = groundY(x, z) + 0.98, cp = Math.cos(fpPitch); cam.x = x; cam.z = z; camP.aspect = a; camP.position.set(x, y, z); camP.lookAt(x + Math.sin(fpYaw) * cp, y + Math.sin(fpPitch), z + Math.cos(fpYaw) * cp); camP.updateProjectionMatrix(); camP.updateMatrixWorld(); return; } }
+  if (fp) { const me = S.agents[S.player]; if (!me || !me.alive || me.away) setFP(false); else { const dr = fpDirectT > 0 || RX[me.id] === undefined, x = dr ? me.x : RX[me.id], z = dr ? me.y : RZ[me.id], y = groundY(x, z) + 0.98 + Math.sin(fpBob) * 0.028, cp = Math.cos(fpPitch); cam.x = x; cam.z = z; camP.aspect = a; camP.position.set(x, y, z); camP.lookAt(x + Math.sin(fpYaw) * cp, y + Math.sin(fpPitch), z + Math.cos(fpYaw) * cp); camP.updateProjectionMatrix(); camP.updateMatrixWorld(); return; } }
   const camera = camO; camera.left = -hh * a; camera.right = hh * a; camera.top = hh; camera.bottom = -hh;
   const ty = 0.3, d = 320;
   camera.position.set(cam.x + Math.sin(cam.yaw) * Math.cos(cam.el) * d, ty + Math.sin(cam.el) * d, cam.z + Math.cos(cam.yaw) * Math.cos(cam.el) * d);
@@ -1927,9 +1930,23 @@ cv.addEventListener('pointermove', e => {
 const endPtr = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); pinch = null; if (!ptrs.size) cv.classList.remove('drag'); if (p && dragMoved < 5 && e.type === 'pointerup' && p.b === 0) click(e.clientX, e.clientY, e.ctrlKey || e.altKey || e.metaKey); };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 9); }, { passive: false });
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { if (fp) setFP(false); select(-1); } if (e.code === 'KeyV' && S.agents[S.player]) { setFP(!fp); drawPlay(); } if (fp && e.code === 'KeyF') { const m = doCmd('hit'); if (m) toast(m); } if (fp && e.code === 'KeyE') { const m = doCmd('talk'); if (m) toast(m); } });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { if (fp) setFP(false); select(-1); } if (e.code === 'KeyV' && S.agents[S.player]) { setFP(!fp); drawPlay(); } if (fp && e.code === 'KeyF') fpHit(); if (fp && e.code === 'KeyE') { const m = doCmd('talk'); if (m) toast(m); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
-function keyCam(dt) { if (fp) { if (keys.KeyA || keys.ArrowLeft) fpYaw += dt * 2.2; if (keys.KeyD || keys.ArrowRight) fpYaw -= dt * 2.2; fpMoveT -= dt; if ((keys.KeyW || keys.ArrowUp) && fpMoveT <= 0) { fpMoveT = 0.3; const me = S.agents[S.player]; if (me) doCmd('move', clamp(Math.floor(me.x + Math.sin(fpYaw) * 3.2), 0, W - 1), clamp(Math.floor(me.y + Math.cos(fpYaw) * 3.2), 0, H - 1)); } return; } const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
+function fpWalk(dt) {
+  const me = S.agents[S.player]; if (!me || !me.alive || me.away) return; if (keys.ArrowLeft) fpYaw += dt * 2.2; if (keys.ArrowRight) fpYaw -= dt * 2.2;
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), moving = !!(f || st); fpDirectT = Math.max(0, fpDirectT - dt); fpSendT -= dt;
+  if (moving) {
+    if (fpDirectT <= 0 && RX[me.id] !== undefined) { me.x = RX[me.id]; me.y = RZ[me.id]; }
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 4.2 : 2.7) * dt / Math.hypot(f, st), fx = Math.sin(fpYaw), fz = Math.cos(fpYaw), dx = (fx * f - fz * st) * sp, dz = (fz * f + fx * st) * sp;
+    const ok = (x, z) => { const t = S.tt[clamp(Math.floor(z), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1)]; return t !== T.WATER && t !== T.ROCK && t !== T.BUILD && t !== T.WALL; };
+    if (ok(me.x + dx + Math.sign(dx) * 0.2, me.y)) me.x = clamp(me.x + dx, 0.3, W - 0.3); if (ok(me.x, me.y + dz + Math.sign(dz) * 0.2)) me.y = clamp(me.y + dz, 0.3, H - 0.3);
+    me.dir = Math.atan2(dz, dx); me.inside = false; me.act = 'walk'; fpDirectT = 1.2; fpBob += dt * 11;
+  }
+  if (fpDirectT > 0 && fpSendT <= 0) { fpSendT = 0.11; if (ONLINE) netSend({ t: 'pos', x: Math.round(me.x * 1000) / 1000, y: Math.round(me.y * 1000) / 1000, d: Math.round(me.dir * 100) / 100, m: moving ? 1 : 0 }); else Sim.place(S, me, me.x, me.y, me.dir, moving); }
+}
+function fpHit() { const me = S.agents[S.player]; if (!me) return; let best = -1, bd = 170; for (const a of S.agents) { if (!a.alive || a.inside || a.away || a === me || RX[a.id] === undefined || Math.hypot(RX[a.id] - me.x, RZ[a.id] - me.y) > 2.6) continue; const [x, y] = toScreen(RX[a.id], RY[a.id] + 0.5, RZ[a.id]), d = Math.hypot(x - innerWidth / 2, y - innerHeight / 2); if (d < bd) { bd = d; best = a.id; } } const m = doCmd('hit', best); if (m) toast(m); }
+document.addEventListener('mousemove', e => { if (fp && document.pointerLockElement === cv) { fpYaw -= e.movementX * 0.0025; fpPitch = clamp(fpPitch - e.movementY * 0.0022, -1.2, 1.2); } });
+function keyCam(dt) { if (fp) { fpWalk(dt); return; } const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
 const ro = new THREE.Vector3(), rd = new THREE.Vector3();
 function groundHit(cx, cy) {
   ray.setFromCamera(rayV.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1), camera); ro.copy(ray.ray.origin); rd.copy(ray.ray.direction); if (rd.y > -0.02) return null;
@@ -1937,6 +1954,7 @@ function groundHit(cx, cy) {
   return null;
 }
 function click(cx, cy, e2) {
+  if (fp) { if (document.pointerLockElement !== cv && cv.requestPointerLock && !TEST) { try { cv.requestPointerLock(); } catch (e) { } return; } fpHit(); return; }
   if (interiorClick(cx, cy)) return;
   let best = -1, bd = clamp(16 * cam.zoom, 12, 44);
   for (const a of S.agents) { if (!a.alive || a.inside || a.away || RX[a.id] === undefined) continue; const [x, y] = toScreen(RX[a.id], RY[a.id] + 0.4, RZ[a.id]); const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = a.id; } }
@@ -1974,7 +1992,7 @@ function applyCold(s, m) {
   if (m.st) { for (const r of m.st) s.setts[r.id] = Object.assign(s.setts[r.id] || {}, r); if (s === S) buildPlaces(); }
   if (m.g) Object.assign(s, m.g);
   if (m.ter) { s.tt = Uint8Array.from(m.ter.tt); s.th = Int8Array.from(m.ter.th); }
-  if (m.h) for (const r of m.h) { const a = s.agents[r[0]]; if (!a) continue; a.x = r[1] / 100; a.y = r[2] / 100; a.dir = r[3] / 100; a.act = r[4]; a.inside = !!(r[5] & 1); a.bld = r[6]; a.wlab = r[7] || ''; a.task = r[8] || ''; }
+  if (m.h) for (const r of m.h) { const a = s.agents[r[0]]; if (!a) continue; if (!(fpDirectT > 0 && r[0] === s.player)) { a.x = r[1] / 100; a.y = r[2] / 100; a.dir = r[3] / 100; } a.act = r[4]; a.inside = !!(r[5] & 1); a.bld = r[6]; a.wlab = r[7] || ''; a.task = r[8] || ''; }
   return rp;
 }
 function heroUI() {
@@ -2006,6 +2024,7 @@ function netMsg(ev) {
   else if (m.t === 'card') { const a = S.agents[m.a.id]; if (a) Object.assign(a, m.a); }
   else if (m.t === 'you') { S.player = m.id; netAuto = false; heroUI(); focusMe(true); toast('Вы — ' + Sim.full(S.agents[m.id]) + '. Клик по земле — идти, кнопки внизу — жить. Ctrl+клик по жителю или дому — узнать о нём и заглянуть внутрь.', 9); document.querySelector('#tabs button[data-pane="chron"]').click(); }
   else if (m.t === 'msg') toast(m.text, m.sec || 5);
+  else if (m.t === 'fix') { const a = S.agents[S.player]; if (a) { a.x = m.x; a.y = m.y; } }
   else if (m.t === 'auto') { netAuto = !!m.on; drawPlay(); }
   else if (m.t === 'dead') { S.player = -1; heroUI(); toast(m.text, 10); }
 }
@@ -2106,7 +2125,7 @@ $('#card').addEventListener('click', e => {
 });
 const PLAY = [['work', 'Работать'], ['eat', 'Поесть'], ['sleep', 'Спать'], ['home', 'Домой'], ['market', 'На торг'], ['tavern', 'В таверну'], ['pray', 'В церковь'], ['talk', 'Заговорить'], ['hit', 'Ударить'], ['found', 'Основать поселение'], ['fp', 'От первого лица']];
 function drawPlay() { const el = $('#play'), a = S.agents[S.player]; if (!a || !a.alive) { el.classList.remove('on'); $('#hint').style.display = ''; return; } $('#hint').style.display = 'none'; el.classList.add('on'); if (!el.firstChild) { const b = document.createElement('b'); el.appendChild(b); for (const [k, l] of PLAY) { const bt = document.createElement('button'); bt.className = 'act ghost'; bt.dataset.cmd = k; bt.textContent = l; el.appendChild(bt); } const r = document.createElement('button'); r.className = 'act red'; r.dataset.cmd = 'release'; r.textContent = ONLINE ? 'Жить самому' : 'Отпустить'; r.title = ONLINE ? 'Герой живёт своим умом, пока вы не дадите новую команду' : ''; el.appendChild(r); if (ONLINE) el.appendChild(chatBox()); } const hh = S.hhs[a.hh]; el.firstChild.textContent = 'Вы — ' + Sim.full(a) + (ONLINE && netAuto ? ' (живёт сам)' : '') + ' · ' + Sim.actLabel(S, a) + (ONLINE && a.sat !== undefined ? ' · сытость ' + Math.round(a.sat) + ' · бодрость ' + Math.round(a.rest) + (a.eyes !== undefined ? (a.eyes ? ' · на виду у ' + a.eyes : ' · вас никто не видит') : '') + (a.wanted ? (a.wanted >= 2 ? ' · РАЗЫСКИВАЕТЕСЬ ЗА УБИЙСТВО' : ' · вас ищет стража') : '') : '') + ' · монет ' + Math.round(hh.coins) + ' · припасов ' + Math.round(hh.food); }
-$('#play').addEventListener('click', e => { const b = e.target.closest('button[data-cmd]'), a = S.agents[S.player]; if (!b || !a) return; if (b.dataset.cmd === 'release') { if (ONLINE) { netSend({ t: 'auto' }); return; } Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); return; } if (b.dataset.cmd === 'fp') { setFP(!fp); b.textContent = fp ? 'Вид сверху' : 'От первого лица'; if (fp) toast('Мышь — смотреть, W — идти вперёд, A/D — поворот, F — ударить, E — заговорить, V или Esc — вид сверху.', 8); return; }
+$('#play').addEventListener('click', e => { const b = e.target.closest('button[data-cmd]'), a = S.agents[S.player]; if (!b || !a) return; if (b.dataset.cmd === 'release') { if (ONLINE) { netSend({ t: 'auto' }); return; } Sim.control(S, a, false); S.player = -1; drawPlay(); cardKey = ''; drawCard(); return; } if (b.dataset.cmd === 'fp') { setFP(!fp); b.textContent = fp ? 'Вид сверху' : 'От первого лица'; if (fp) toast('Мышь — смотреть, WASD — идти, Shift — бежать, клик или F — ударить того, на кого смотришь, E — заговорить, V — вид сверху.', 9); return; }
   if (b.dataset.cmd === 'found') { const nm = (TEST ? 'Бадриково' : window.prompt('Как назвать поселение? Встаньте в диких землях, подальше от чужих селений, на ровной земле.', 'Новый Хутор')); if (!nm) return; if (ONLINE) netSend({ t: 'found', name: nm }); else { const r = Sim.found(S, a, cap(nm.replace(/[^\p{L}\- ]/gu, '').slice(0, 14)) || 'Новый Хутор'); toast(r || 'Поселение основано.'); buildPlaces(); } return; }
   const m = doCmd(b.dataset.cmd); if (m) toast(m); drawPlay(); });
 function doCmd(cmd, x, y) { if (ONLINE) { netSend({ t: 'cmd', c: cmd, x, y }); return ''; } return Sim.command(S, S.agents[S.player], cmd, x, y); }

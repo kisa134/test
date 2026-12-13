@@ -944,6 +944,7 @@ function command(S, a, cmd, x, y) {
     case 'market': { const p = pick(S, S.spots.square); go(S, a, p[0], p[1], 'buy', 40, { wlab: 'идёт на торг' }); return ''; }
     case 'hit': {
       if (a.inside) return 'В доме драться тесно. Выйдите на улицу.'; let best = null, bd = 1.9; for (const o of S.agents) { if (o === a || !o.alive || o.inside || o.away || o.age < 3) continue; const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; best = o; } }
+      if (x >= 0 && S.agents[x] && S.agents[x] !== a) { const o = S.agents[x]; if (o.alive && !o.inside && !o.away && Math.hypot(o.x - a.x, o.y - a.y) < 2.5) best = o; }
       if (!best) return 'Бить некого. Подойдите к кому-нибудь вплотную.'; return strike(S, a, best, true);
     }
     case 'talk': {
@@ -1008,6 +1009,8 @@ function justice(S) {
     else { const fine = Math.min(Math.floor(hh.coins), 8); hh.coins -= fine; S.treasury += fine; a.hp = Math.max(5, a.hp - 12); a.wanted = 0; a.crime = 0; S.fx.push({ k: 'hit', id: a.id, by: g.id, nx: 0, ny: 0 }); log(S, 'Стража разняла драку. ' + cap(full(a)) + ' ' + G(a, 'получил', 'получила') + ' палок и ' + G(a, 'заплатил', 'заплатила') + ' штраф: ' + fine + ' ' + plural(fine, 'монета', 'монеты', 'монет') + '.', [a.id], 'talk'); }
   }
 }
+// прямое управление: игрок сам ведёт героя, сервер проверяет, что туда можно встать
+function place(S, a, x, y, dir, moving) { if (!a || !a.alive || a.away) return false; const tx = Math.floor(x), ty = Math.floor(y); if (!inb(tx, ty) || WALKC[S.tt[idx(tx, ty)]] === 0) return false; a.x = x; a.y = y; a.dir = dir; a.path = null; a.q = null; a.inside = false; a.bld = -1; a.act = moving ? 'walk' : 'idle'; a.wlab = ''; a.until = S.t + 3; return true; }
 function eyesOn(S, a) { return a.inside ? 0 : witnesses(S, a.x, a.y, a, null).length; }
 // ---------- своё поселение в диких землях ----------
 function found(S, a, name) {
@@ -1056,5 +1059,5 @@ function prune(S) {
   }
 }
 
-root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, eyesOn, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
+root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, eyesOn, place, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
 })(typeof window!=='undefined'?window:globalThis);

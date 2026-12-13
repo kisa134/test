@@ -76,7 +76,7 @@ const cleanChat = s => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200
 function myHero(c) { const a = c.hero >= 0 ? S.agents[c.hero] : null; return a && a.alive ? a : null; }
 function wake(c) { const a = myHero(c); c.last = Date.now(); if (a && c.auto) { c.auto = false; Sim.control(S, a, true); send(c, { t: 'auto', on: false }); } return a; }
 function onMessage(c, raw) {
-  const now = Date.now(); c.tokens = Math.min(12, c.tokens + (now - c.tokT) / 200); c.tokT = now; if (c.tokens < 1) { if (++c.dropped > 80) c.ws.close(1008, 'flood'); return; } c.tokens -= 1;
+  const now = Date.now(); c.tokens = Math.min(30, c.tokens + (now - c.tokT) / 70); c.tokT = now; if (c.tokens < 1) { if (++c.dropped > 80) c.ws.close(1008, 'flood'); return; } c.tokens -= 1;
   let m; try { m = JSON.parse(raw); } catch (e) { return; } if (!m || typeof m !== 'object') return;
   if (m.t === 'hello') {
     if (c.ready || typeof m.tok !== 'string' || !/^[a-f0-9]{32}$/.test(m.tok)) return;
@@ -100,7 +100,11 @@ function onMessage(c, raw) {
   if (m.t === 'cmd') {
     if (!CMDS.has(m.c)) return; let x = 0, y = 0;
     if (m.c === 'move') { x = m.x | 0; y = m.y | 0; if (!Number.isInteger(m.x) || !Number.isInteger(m.y) || x < 0 || y < 0 || x >= W || y >= H) return; }
+    if (m.c === 'hit') x = Number.isInteger(m.x) ? m.x : -1;
     wake(c); const r = Sim.command(S, a, m.c, x, y); if (r) send(c, { t: 'msg', text: r });
+  } else if (m.t === 'pos') {
+    if (typeof m.x !== 'number' || typeof m.y !== 'number' || typeof m.d !== 'number' || !isFinite(m.x) || !isFinite(m.y) || !isFinite(m.d)) return; const dt = Math.min(1.5, (now - (c.posT || 0)) / 1000), dist = Math.hypot(m.x - a.x, m.y - a.y);
+    if (dist > 5.5 * dt + 0.9 || !Sim.place(S, a, m.x, m.y, m.d, !!m.m)) { send(c, { t: 'fix', x: a.x, y: a.y }); c.posT = now; return; } c.posT = now; wake(c);
   } else if (m.t === 'found') { wake(c); const r = Sim.found(S, a, cleanName(m.name) || 'Новый Хутор'); coldDue = true; send(c, { t: 'msg', text: r || 'Поселение основано. Двор, колодец и пашня ваши; со временем придут поселенцы.', sec: 8 }); }
   else if (m.t === 'auto') { c.auto = true; Sim.control(S, a, false); send(c, { t: 'auto', on: true }); }
   else if (m.t === 'chat') { if (now - c.chatT < 1500) return; const text = cleanChat(m.text); if (!text) return; c.chatT = now; c.last = now; pendingFx.push({ k: 'say', id: a.id, text, chat: 1 }); }

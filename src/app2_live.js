@@ -98,9 +98,23 @@ cv.addEventListener('pointermove', e => {
 const endPtr = e => { const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId); pinch = null; if (!ptrs.size) cv.classList.remove('drag'); if (p && dragMoved < 5 && e.type === 'pointerup' && p.b === 0) click(e.clientX, e.clientY, e.ctrlKey || e.altKey || e.metaKey); };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(-e.deltaY * 0.0012), 0.3, 9); }, { passive: false });
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { if (fp) setFP(false); select(-1); } if (e.code === 'KeyV' && S.agents[S.player]) { setFP(!fp); drawPlay(); } if (fp && e.code === 'KeyF') { const m = doCmd('hit'); if (m) toast(m); } if (fp && e.code === 'KeyE') { const m = doCmd('talk'); if (m) toast(m); } });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; keys[e.code] = true; if (e.code === 'Space') { e.preventDefault(); if (!ONLINE) setSpeed(speed ? 0 : lastSpeed); } if (e.code === 'Escape') { if (fp) setFP(false); select(-1); } if (e.code === 'KeyV' && S.agents[S.player]) { setFP(!fp); drawPlay(); } if (fp && e.code === 'KeyF') fpHit(); if (fp && e.code === 'KeyE') { const m = doCmd('talk'); if (m) toast(m); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
-function keyCam(dt) { if (fp) { if (keys.KeyA || keys.ArrowLeft) fpYaw += dt * 2.2; if (keys.KeyD || keys.ArrowRight) fpYaw -= dt * 2.2; fpMoveT -= dt; if ((keys.KeyW || keys.ArrowUp) && fpMoveT <= 0) { fpMoveT = 0.3; const me = S.agents[S.player]; if (me) doCmd('move', clamp(Math.floor(me.x + Math.sin(fpYaw) * 3.2), 0, W - 1), clamp(Math.floor(me.y + Math.cos(fpYaw) * 3.2), 0, H - 1)); } return; } const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
+function fpWalk(dt) {
+  const me = S.agents[S.player]; if (!me || !me.alive || me.away) return; if (keys.ArrowLeft) fpYaw += dt * 2.2; if (keys.ArrowRight) fpYaw -= dt * 2.2;
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), st = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), moving = !!(f || st); fpDirectT = Math.max(0, fpDirectT - dt); fpSendT -= dt;
+  if (moving) {
+    if (fpDirectT <= 0 && RX[me.id] !== undefined) { me.x = RX[me.id]; me.y = RZ[me.id]; }
+    const sp = (keys.ShiftLeft || keys.ShiftRight ? 4.2 : 2.7) * dt / Math.hypot(f, st), fx = Math.sin(fpYaw), fz = Math.cos(fpYaw), dx = (fx * f - fz * st) * sp, dz = (fz * f + fx * st) * sp;
+    const ok = (x, z) => { const t = S.tt[clamp(Math.floor(z), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1)]; return t !== T.WATER && t !== T.ROCK && t !== T.BUILD && t !== T.WALL; };
+    if (ok(me.x + dx + Math.sign(dx) * 0.2, me.y)) me.x = clamp(me.x + dx, 0.3, W - 0.3); if (ok(me.x, me.y + dz + Math.sign(dz) * 0.2)) me.y = clamp(me.y + dz, 0.3, H - 0.3);
+    me.dir = Math.atan2(dz, dx); me.inside = false; me.act = 'walk'; fpDirectT = 1.2; fpBob += dt * 11;
+  }
+  if (fpDirectT > 0 && fpSendT <= 0) { fpSendT = 0.11; if (ONLINE) netSend({ t: 'pos', x: Math.round(me.x * 1000) / 1000, y: Math.round(me.y * 1000) / 1000, d: Math.round(me.dir * 100) / 100, m: moving ? 1 : 0 }); else Sim.place(S, me, me.x, me.y, me.dir, moving); }
+}
+function fpHit() { const me = S.agents[S.player]; if (!me) return; let best = -1, bd = 170; for (const a of S.agents) { if (!a.alive || a.inside || a.away || a === me || RX[a.id] === undefined || Math.hypot(RX[a.id] - me.x, RZ[a.id] - me.y) > 2.6) continue; const [x, y] = toScreen(RX[a.id], RY[a.id] + 0.5, RZ[a.id]), d = Math.hypot(x - innerWidth / 2, y - innerHeight / 2); if (d < bd) { bd = d; best = a.id; } } const m = doCmd('hit', best); if (m) toast(m); }
+document.addEventListener('mousemove', e => { if (fp && document.pointerLockElement === cv) { fpYaw -= e.movementX * 0.0025; fpPitch = clamp(fpPitch - e.movementY * 0.0022, -1.2, 1.2); } });
+function keyCam(dt) { if (fp) { fpWalk(dt); return; } const v = 620 * dt; let dx = 0, dy = 0; if (keys.KeyA || keys.ArrowLeft) dx += v; if (keys.KeyD || keys.ArrowRight) dx -= v; if (keys.KeyW || keys.ArrowUp) dy += v; if (keys.KeyS || keys.ArrowDown) dy -= v; if (dx || dy) pan(dx, dy); if (keys.KeyQ) cam.yaw += dt * 1.4; if (keys.KeyE) cam.yaw -= dt * 1.4; if (keys.Equal || keys.NumpadAdd) cam.zoom = clamp(cam.zoom * (1 + dt * 1.5), 0.3, 9); if (keys.Minus || keys.NumpadSubtract) cam.zoom = clamp(cam.zoom / (1 + dt * 1.5), 0.3, 9); }
 const ro = new THREE.Vector3(), rd = new THREE.Vector3();
 function groundHit(cx, cy) {
   ray.setFromCamera(rayV.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1), camera); ro.copy(ray.ray.origin); rd.copy(ray.ray.direction); if (rd.y > -0.02) return null;
@@ -108,6 +122,7 @@ function groundHit(cx, cy) {
   return null;
 }
 function click(cx, cy, e2) {
+  if (fp) { if (document.pointerLockElement !== cv && cv.requestPointerLock && !TEST) { try { cv.requestPointerLock(); } catch (e) { } return; } fpHit(); return; }
   if (interiorClick(cx, cy)) return;
   let best = -1, bd = clamp(16 * cam.zoom, 12, 44);
   for (const a of S.agents) { if (!a.alive || a.inside || a.away || RX[a.id] === undefined) continue; const [x, y] = toScreen(RX[a.id], RY[a.id] + 0.4, RZ[a.id]); const d = Math.hypot(x - cx, y - cy); if (d < bd) { bd = d; best = a.id; } }

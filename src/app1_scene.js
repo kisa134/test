@@ -17,8 +17,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = C(0x5f6a73); scene.fog = new THREE.Fog(0x5f6a73, 300, 380);
-const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900), camP = new THREE.PerspectiveCamera(74, 1, 0.06, 600); let camera = camO, fp = false, fpYaw = 0, fpPitch = -0.06, fpMoveT = 0;
-function setFP(on) { const me = S && S.agents[S.player]; if (on && (!me || !me.alive)) { on = false; } fp = on; camera = on ? camP : camO; if (on) { fpYaw = Math.atan2(Math.cos(me.dir), Math.sin(me.dir)); fpPitch = -0.06; cam.follow = me.id; } document.body.classList.toggle('fp', on); }
+const camO = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900), camP = new THREE.PerspectiveCamera(74, 1, 0.06, 600); let camera = camO, fp = false, fpYaw = 0, fpPitch = -0.06, fpMoveT = 0, fpDirectT = 0, fpSendT = 0, fpBob = 0;
+function setFP(on) { const me = S && S.agents[S.player]; if (on && (!me || !me.alive)) { on = false; } fp = on; camera = on ? camP : camO; if (on) { fpYaw = Math.atan2(Math.cos(me.dir), Math.sin(me.dir)); fpPitch = -0.06; cam.follow = me.id; try { cv.requestPointerLock(); } catch (e) { } } else { fpDirectT = 0; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { } } document.body.classList.toggle('fp', on); }
 const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
 const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x6b5a3c, 1.5);
 scene.add(sun, sun.target, hemi);
@@ -27,7 +27,7 @@ const cam = { x: 42, z: 50, yaw: Math.PI / 4, zoom: 1.3, el: 0.66, follow: -1 };
 const groundY = (x, z) => { const tx = clamp(Math.floor(x), 0, W - 1), ty = clamp(Math.floor(z), 0, H - 1); return hOf(S.th[ty * W + tx]); };
 function placeCamera() {
   const w = renderer.domElement.clientWidth || innerWidth, h = renderer.domElement.clientHeight || innerHeight, a = w / h, hh = 20 / cam.zoom;
-  if (fp) { const me = S.agents[S.player]; if (!me || !me.alive || me.away) setFP(false); else { const x = RX[me.id] !== undefined ? RX[me.id] : me.x, z = RX[me.id] !== undefined ? RZ[me.id] : me.y, y = groundY(x, z) + 0.98, cp = Math.cos(fpPitch); cam.x = x; cam.z = z; camP.aspect = a; camP.position.set(x, y, z); camP.lookAt(x + Math.sin(fpYaw) * cp, y + Math.sin(fpPitch), z + Math.cos(fpYaw) * cp); camP.updateProjectionMatrix(); camP.updateMatrixWorld(); return; } }
+  if (fp) { const me = S.agents[S.player]; if (!me || !me.alive || me.away) setFP(false); else { const dr = fpDirectT > 0 || RX[me.id] === undefined, x = dr ? me.x : RX[me.id], z = dr ? me.y : RZ[me.id], y = groundY(x, z) + 0.98 + Math.sin(fpBob) * 0.028, cp = Math.cos(fpPitch); cam.x = x; cam.z = z; camP.aspect = a; camP.position.set(x, y, z); camP.lookAt(x + Math.sin(fpYaw) * cp, y + Math.sin(fpPitch), z + Math.cos(fpYaw) * cp); camP.updateProjectionMatrix(); camP.updateMatrixWorld(); return; } }
   const camera = camO; camera.left = -hh * a; camera.right = hh * a; camera.top = hh; camera.bottom = -hh;
   const ty = 0.3, d = 320;
   camera.position.set(cam.x + Math.sin(cam.yaw) * Math.cos(cam.el) * d, ty + Math.sin(cam.el) * d, cam.z + Math.cos(cam.yaw) * Math.cos(cam.el) * d);

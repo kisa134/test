@@ -17,7 +17,7 @@ function applyCold(s, m) {
   if (m.st) { for (const r of m.st) s.setts[r.id] = Object.assign(s.setts[r.id] || {}, r); if (s === S) buildPlaces(); }
   if (m.g) Object.assign(s, m.g);
   if (m.ter) { s.tt = Uint8Array.from(m.ter.tt); s.th = Int8Array.from(m.ter.th); }
-  if (m.h) for (const r of m.h) { const a = s.agents[r[0]]; if (!a) continue; a.x = r[1] / 100; a.y = r[2] / 100; a.dir = r[3] / 100; a.act = r[4]; a.inside = !!(r[5] & 1); a.bld = r[6]; a.wlab = r[7] || ''; a.task = r[8] || ''; }
+  if (m.h) for (const r of m.h) { const a = s.agents[r[0]]; if (!a) continue; if (!(fpDirectT > 0 && r[0] === s.player)) { a.x = r[1] / 100; a.y = r[2] / 100; a.dir = r[3] / 100; } a.act = r[4]; a.inside = !!(r[5] & 1); a.bld = r[6]; a.wlab = r[7] || ''; a.task = r[8] || ''; }
   return rp;
 }
 function heroUI() {
@@ -49,6 +49,7 @@ function netMsg(ev) {
   else if (m.t === 'card') { const a = S.agents[m.a.id]; if (a) Object.assign(a, m.a); }
   else if (m.t === 'you') { S.player = m.id; netAuto = false; heroUI(); focusMe(true); toast('Вы — ' + Sim.full(S.agents[m.id]) + '. Клик по земле — идти, кнопки внизу — жить. Ctrl+клик по жителю или дому — узнать о нём и заглянуть внутрь.', 9); document.querySelector('#tabs button[data-pane="chron"]').click(); }
   else if (m.t === 'msg') toast(m.text, m.sec || 5);
+  else if (m.t === 'fix') { const a = S.agents[S.player]; if (a) { a.x = m.x; a.y = m.y; } }
   else if (m.t === 'auto') { netAuto = !!m.on; drawPlay(); }
   else if (m.t === 'dead') { S.player = -1; heroUI(); toast(m.text, 10); }
 }
