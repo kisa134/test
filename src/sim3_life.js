@@ -495,6 +495,7 @@ function dailyTick(S) {
   const day = dayOf(S), doy = day % YEARD, wd = day % 7, season = (doy / 7) | 0, year = Y0 + ((day / YEARD) | 0);
   S.sched = S.sched.filter(e => e.day >= day);
   if (wd === 0) prune(S);
+  growFounded(S);
   if (doy === 0 && day > 0) { S.weather = 0.62 + rng(S) * 0.66; S.weatherTold = false; for (const f of S.fields) { f.work = 0; f.left = 1; } S.fx.push({ k: 'terrain' }); }
   if (doy % 7 === 0) log(S, ['Весна ' + year + ' года. Сошёл снег, крестьяне выводят волов на пашню.', 'Лето. Хлеба поднялись, начинается покос.', 'Осень. Пора жатвы: серпы наточены, амбары ждут зерна.', 'Зима. Поля под снегом, дым над каждой крышей.'][season], [], 'season');
   if (doy === 9 && !S.weatherTold) { S.weatherTold = true; if (S.weather < 0.82) log(S, 'Засуха. Колос тощий — быть голодной зиме.', [], 'season'); else if (S.weather > 1.12) log(S, 'Дожди в меру, солнце в меру. Год обещает добрый урожай.', [], 'season'); }

@@ -86,6 +86,31 @@ function justice(S) {
     else { const fine = Math.min(Math.floor(hh.coins), 8); hh.coins -= fine; S.treasury += fine; a.hp = Math.max(5, a.hp - 12); a.wanted = 0; a.crime = 0; S.fx.push({ k: 'hit', id: a.id, by: g.id, nx: 0, ny: 0 }); log(S, 'Стража разняла драку. ' + cap(full(a)) + ' ' + G(a, 'получил', 'получила') + ' палок и ' + G(a, 'заплатил', 'заплатила') + ' штраф: ' + fine + ' ' + plural(fine, 'монета', 'монеты', 'монет') + '.', [a.id], 'talk'); }
   }
 }
+// ---------- своё поселение в диких землях ----------
+function found(S, a, name) {
+  if (!a || !a.alive) return 'Некому основывать.'; if (a.inside) return 'Выйдите из дома.'; if (a.age < 15) return 'Слишком молод для такого дела.';
+  S.founded = S.founded || {}; if (S.founded[a.id] !== undefined) return 'Вы уже основали поселение: ' + S.setts[S.founded[a.id]].name + '.';
+  const x = Math.floor(a.x), y = Math.floor(a.y), tt = S.tt, th = S.th; if (x < 7 || y < 7 || x > W - 8 || y > H - 8) return 'Слишком близко к краю мира.';
+  for (const st of S.setts) if (Math.hypot(st.cx - x, st.cy - y) < 24) return 'Слишком близко к селению ' + st.name + '. Уйдите дальше в дикие земли.';
+  let ok = 0; const good = t => t === T.GRASS || t === T.FOREST || t === T.HEATH || t === T.SAND || t === T.PASTURE || t === T.ROAD;
+  for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) if (good(tt[idx(x + dx, y + dy)])) ok++; if (ok < 92) return 'Место не годится: нужна ровная земля без скал, воды и болот.';
+  const lv = Math.max(0, th[idx(x, y)]); for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) { const i = idx(x + dx, y + dy); if (Math.hypot(dx, dy) < 6.2 && good(tt[i])) { tt[i] = T.GRASS; th[i] = lv; } } tt[idx(x, y)] = T.ROAD;
+  const id = S.setts.length, st = { id, name, cx: x, cy: y, founder: a.id, born: S.t }; S.setts.push(st); computeReach(S);
+  const well = addB(S, 'well', x + 1, y - 2, 1, 1, 'S', id, 'Колодец'); st.well = [well.dx, well.dy];
+  const b = placeHouse(S, id, 'cottage', 'Двор основателя', 2, 7); if (!b) { S.setts.pop(); return 'Не нашлось места под дом.'; }
+  const hh = S.hhs[a.hh], old = S.blds[hh.home]; if (old) old.hh = -1; if (hh.field >= 0 && S.fields[hh.field] && S.fields[hh.field].hh === hh.id) S.fields[hh.field].hh = -1;
+  hh.home = b.id; b.hh = hh.id; hh.sett = id; hh.kind = 'farm'; for (const m of hh.members) { const o = S.agents[m]; o.home = b.id; if (o.role !== 'house' && o.age >= 15) o.role = 'farmer'; }
+  const fl = placeField(S, x, y, hh.id, 4, 14, false); hh.field = fl ? fl.id : -1; hh.food = Math.max(hh.food, 60);
+  computeReach(S); st.gather = []; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const i = idx(x + dx, y + dy); if (S.reach[i] && WALKC[tt[i]] > 0 && tt[i] !== T.FIELD) st.gather.push([x + dx, y + dy]); } if (!st.gather.length) st.gather.push([x, y]);
+  let best = null, bd = 30; for (let yy = Math.max(1, y - 30); yy < Math.min(H - 1, y + 30); yy++) for (let xx = Math.max(1, x - 30); xx < Math.min(W - 1, x + 30); xx++) { const i = idx(xx, yy); if (!S.reach[i] || tt[i] === T.BRIDGE) continue; if (tt[i + 1] === T.WATER || tt[i - 1] === T.WATER || tt[i + W] === T.WATER || tt[i - W] === T.WATER) { const d = Math.hypot(xx - x, yy - y); if (d < bd) { bd = d; best = [xx, yy]; } } } st.wash = best;
+  a.path = null; a.q = null; a.act = 'idle'; a.until = S.t; a.inside = false;
+  S.founded[a.id] = id; S.fx.push({ k: 'terrain' }, { k: 'build', id: well.id }, { k: 'build', id: b.id });
+  mem(S, a, 'Основал' + G(a, '', 'а') + ' ' + name + '. Отсюда всё начнётся.'); log(S, cap(full(a)) + ' ' + G(a, 'основал', 'основала') + ' в диких землях поселение ' + name + '. Первый двор, колодец и полоска пашни.', [a.id], 'build'); return '';
+}
+function growFounded(S) {
+  for (const st of S.setts) { if (st.founder === undefined) continue; const n = S.hhs.filter(h => h.sett === st.id && h.members.length).length; if (!n || n >= 9 || rng(S) > 0.07) continue;
+    const r = immigrate(S, 'farmer', 'farm', st.id, {}); if (r) log(S, 'Слух о новой земле дошёл до ' + r.from + ': в ' + st.name + ' пришли поселенцы — ' + full(S.agents[r.hh.members[0]]) + ' с семьёй.', [r.hh.members[0]], 'road'); }
+}
 function spawnPlayer(S, o) {
   const kind = { farmer: 'farm', woodcutter: 'wood', fisher: 'fish', shepherd: 'herd', minstrel: 'town', merchant: 'town' }[o.role] || 'farm';
   const tries = { farm: [o.sett || 2, 2, 3, 4, 5], wood: [5, 3, 2, 4], fish: [4, 3, 2], herd: [2, 3, 4], town: [1, 2, 3, 4] }[kind]; let r = null, sett = tries[0];
@@ -108,4 +133,4 @@ function prune(S) {
   }
 }
 
-root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };
+root.Sim = { W, H, T, DAY, YEARD, Y0, SEASONS, WDAYS, TRAITS, ROLE, create, step, save, load, command, spawnPlayer, control, prune, found, stripOf, stripStage, full, fullGen, roleLabel, actLabel, dateStr, title, G, plural, findPath, dayOf };

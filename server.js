@@ -47,10 +47,11 @@ const hotRec = a => { let s = '[' + a.id + ',' + Math.round(a.x * 100) + ',' + M
 const hhRec = h => JSON.stringify(Object.assign({}, h, { food: Math.round(h.food), coins: Math.round(h.coins) }));
 const fRec = f => JSON.stringify(Object.assign({}, f, { left: Math.round(f.left * 50) / 50, work: 0 }));
 const gRec = () => { const o = {}; for (const k of GKEYS) o[k] = typeof S[k] === 'number' ? Math.round(S[k] * 10) / 10 : S[k]; return JSON.stringify(o); };
-const rep = { a: [], h: [], hh: [], b: [], f: [], g: '', logSeq: 0, terr: '' };
+const stRec = st => JSON.stringify({ id: st.id, name: st.name, cx: st.cx, cy: st.cy, founder: st.founder });
+const rep = { a: [], h: [], hh: [], b: [], f: [], st: [], g: '', logSeq: 0, terr: '' };
 function terrain() { return '{"tt":[' + Array.from(S.tt).join(',') + '],"th":[' + Array.from(S.th).join(',') + ']}'; }
 function diff(list, cache, fn) { let out = null; for (let i = 0; i < list.length; i++) { const s = fn(list[i]); if (cache[i] !== s) { cache[i] = s; (out || (out = [])).push(s); } } return out; }
-function primeRep() { diff(S.agents, rep.a, coldRec); diff(S.agents, rep.h, hotRec); diff(S.hhs, rep.hh, hhRec); diff(S.blds, rep.b, JSON.stringify); diff(S.fields, rep.f, fRec); rep.g = gRec(); rep.logSeq = S.logSeq || 0; rep.terr = terrain(); }
+function primeRep() { diff(S.agents, rep.a, coldRec); diff(S.agents, rep.h, hotRec); diff(S.hhs, rep.hh, hhRec); diff(S.blds, rep.b, JSON.stringify); diff(S.fields, rep.f, fRec); diff(S.setts, rep.st, stRec); rep.g = gRec(); rep.logSeq = S.logSeq || 0; rep.terr = terrain(); }
 primeRep();
 function staticWorld() { const o = {}; for (const k in S) if (!STATIC_SKIP.has(k) && GKEYS.indexOf(k) < 0) o[k] = S[k]; return JSON.stringify(o).slice(0, -1) + ',' + rep.g.slice(1, -1) + ',' + rep.terr.slice(1); }
 function initMsg(c, note) {
@@ -100,7 +101,8 @@ function onMessage(c, raw) {
     if (!CMDS.has(m.c)) return; let x = 0, y = 0;
     if (m.c === 'move') { x = m.x | 0; y = m.y | 0; if (!Number.isInteger(m.x) || !Number.isInteger(m.y) || x < 0 || y < 0 || x >= W || y >= H) return; }
     wake(c); const r = Sim.command(S, a, m.c, x, y); if (r) send(c, { t: 'msg', text: r });
-  } else if (m.t === 'auto') { c.auto = true; Sim.control(S, a, false); send(c, { t: 'auto', on: true }); }
+  } else if (m.t === 'found') { wake(c); const r = Sim.found(S, a, cleanName(m.name) || 'Новый Хутор'); coldDue = true; send(c, { t: 'msg', text: r || 'Поселение основано. Двор, колодец и пашня ваши; со временем придут поселенцы.', sec: 8 }); }
+  else if (m.t === 'auto') { c.auto = true; Sim.control(S, a, false); send(c, { t: 'auto', on: true }); }
   else if (m.t === 'chat') { if (now - c.chatT < 1500) return; const text = cleanChat(m.text); if (!text) return; c.chatT = now; c.last = now; pendingFx.push({ k: 'say', id: a.id, text, chat: 1 }); }
 }
 function drop(c) {
@@ -119,6 +121,7 @@ function stepOnce() {
   if (coldDue || terr || fx.length || stepN % 4 === 0) {
     coldDue = false;
     for (const [id, key] of heroOwner) { const a = S.agents[id]; if (a.alive) continue; heroOwner.delete(id); owners.delete(key); for (const c of clients) if (c.hero === id) { c.hero = -1; send(c, { t: 'dead', text: 'Ваш герой ' + Sim.full(a) + ' ' + Sim.G(a, 'умер', 'умерла') + (a.cause ? ' ' + a.cause : '') + '. Мир живёт дальше — можно создать нового.' }); } }
+    const stD = diff(S.setts, rep.st, stRec); if (stD) msg += ',"st":[' + stD.join(',') + ']';
     const a = diff(S.agents, rep.a, coldRec), hh = diff(S.hhs, rep.hh, hhRec), b = diff(S.blds, rep.b, JSON.stringify), f = diff(S.fields, rep.f, fRec), g = gRec();
     if (a) msg += ',"a":[' + a.join(',') + ']'; if (hh) msg += ',"hh":[' + hh.join(',') + ']'; if (b) msg += ',"b":[' + b.join(',') + ']'; if (f) msg += ',"f":[' + f.join(',') + ']';
     if (g !== rep.g) { rep.g = g; msg += ',"g":' + g; }

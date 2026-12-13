@@ -67,7 +67,7 @@ function buildAmbient() {
   henHomes = S.blds.filter(b => b.type === 'cottage' && b.hh >= 0).slice(0, HENN / 2).map(b => [b.dx + 0.5, b.dy + 0.5]);
   waterTiles = []; for (let i = 0; i < W * H; i++) if (S.tt[i] === T.WATER) waterTiles.push(i);
   const k = S.blds[S.keep]; if (k) keepC = [k.x + k.w / 2, k.y + k.h / 2];
-  buildFalls();
+  buildFalls(); buildFauna();
   for (let i = 0; i < HENN; i++) hens.setColorAt(i, HENC[i % 4]); if (hens.instanceColor) hens.instanceColor.needsUpdate = true;
 }
 // водопады: падающая вода и водяная пыль
@@ -81,6 +81,7 @@ function buildFalls() {
     for (let k = 0; k < 3; k++) { const sp = new THREE.Sprite(mistMat); sp.position.set(x + 0.5, hOf(bot) + 0.2, y + 0.5); fallG.add(sp); mists.push({ sp, x: x + 0.5, y: hOf(bot) + 0.15, z: y + 0.5, k, h }); } }
 }
 function ambFrame(dt, time) {
+  faunaFrame(time);
   fallTex.offset.y += dt * 1.6; for (const m of mists) { const ph = fract(time * 0.35 + m.k / 3); m.sp.position.set(m.x + Math.sin(time + m.k * 2) * 0.2, m.y + ph * (0.5 + m.h * 0.25), m.z + Math.cos(time * 0.8 + m.k) * 0.2); m.sp.scale.setScalar((0.5 + ph * 1.3) * Math.sin(Math.PI * ph) + 0.01); }
   const hr = (S.t % DAY) / 60, sf = seasonF(), day = 1 - nightF, R = clamp(30 / cam.zoom, 12, 46), lf = 0.22 + 0.78 * day;
   WIND.t.value = time; const gust = clamp(0.75 + 0.55 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1), 0.25, 1.4); WIND.g.value = gust;
@@ -121,4 +122,25 @@ function ambFrame(dt, time) {
   const hensOut = hr > 5.6 && hr < 19.4 && season < 3;
   for (let i = 0; i < HENN; i++) { const hm = henHomes[i >> 1]; if (!hm || !hensOut) { hens.setMatrixAt(i, Z0); continue; } const t = time / 4 + i * 0.37, c = Math.floor(t), ph = t - c, k = Math.min(1, ph / 0.35), e = k * k * (3 - 2 * k), ax = hm[0] + (hash(i, c - 1, 91) - 0.5) * 2.8, az = hm[1] + (hash(i, c - 1, 92) - 0.2) * 2.2, bx = hm[0] + (hash(i, c, 91) - 0.5) * 2.8, bz = hm[1] + (hash(i, c, 92) - 0.2) * 2.2, x = ax + (bx - ax) * e, z = az + (bz - az) * e; ad.position.set(x, groundY(x, z) + (k < 1 ? Math.abs(Math.sin(time * 9 + i)) * 0.05 : Math.max(0, Math.sin(time * 6 + i * 3)) * 0.015), z); ad.rotation.set(k < 1 ? 0 : Math.max(0, Math.sin(time * 6 + i * 3)) * 0.5, Math.atan2(bx - ax, bz - az), 0); ad.scale.setScalar(0.8 + (i % 3) * 0.15); ad.updateMatrix(); hens.setMatrixAt(i, ad.matrix); }
   hens.instanceMatrix.needsUpdate = true; ad.rotation.set(0, 0, 0); ad.scale.setScalar(1);
+}
+
+// ---------- звери диких земель: олени на лугах, волки в лесу, цапли у воды ----------
+function boxesGeo(list) { const p = [], n = []; for (const [w, h, d, x, y, z] of list) { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); g.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return g; }
+const quadruped = (L, hgt, w, neck) => boxesGeo([[w, hgt * 0.42, L, 0, hgt * 0.72, 0], [w * 0.7, neck, w * 0.8, 0, hgt * 0.9 + neck / 2, L * 0.48], [w * 0.75, w * 0.8, L * 0.34, 0, hgt * 0.92 + neck, L * 0.6], [0.05, hgt * 0.55, 0.05, w * 0.3, hgt * 0.27, L * 0.38], [0.05, hgt * 0.55, 0.05, -w * 0.3, hgt * 0.27, L * 0.38], [0.05, hgt * 0.55, 0.05, w * 0.3, hgt * 0.27, -L * 0.38], [0.05, hgt * 0.55, 0.05, -w * 0.3, hgt * 0.27, -L * 0.38]]);
+const DEERN = 80, WOLFN = 28, HERN = 36, fm = () => new THREE.MeshLambertMaterial({ flatShading: true });
+const deer = imesh(quadruped(0.62, 0.62, 0.2, 0.2), fm(), DEERN, true), wolves = imesh(quadruped(0.6, 0.42, 0.17, 0.05), fm(), WOLFN, true), herons = imesh(boxesGeo([[0.1, 0.14, 0.26, 0, 0.5, 0], [0.04, 0.26, 0.04, 0, 0.68, 0.1], [0.04, 0.04, 0.2, 0, 0.8, 0.2], [0.025, 0.44, 0.025, 0.03, 0.22, 0], [0.025, 0.44, 0.025, -0.03, 0.22, 0]]), fm(), HERN, true);
+let herds = [], packs = [], waders = [];
+function buildFauna() {
+  herds = []; packs = []; waders = []; const far = (x, y) => x >= 112 || y >= 112;
+  for (let k = 0; k < 900 && (herds.length < DEERN / 5 || packs.length < WOLFN / 4 || waders.length < HERN); k++) { const x = 4 + Math.floor(hash(k, 1, 131) * (W - 8)), y = 4 + Math.floor(hash(k, 2, 131) * (H - 8)); if (!far(x, y)) continue; const i = y * W + x, t = S.tt[i];
+    if ((t === T.GRASS || t === T.HEATH) && herds.length < DEERN / 5) herds.push([x, y, hash(k, 3, 131) * 6.28]); else if (t === T.FOREST && S.th[i] < 8 && packs.length < WOLFN / 4 && hash(k, 4, 131) < 0.25) packs.push([x, y, hash(k, 3, 131) * 6.28]);
+    else if ((t === T.SAND || t === T.MARSH) && waders.length < HERN) waders.push([x + 0.5, y + 0.5, hash(k, 3, 131) * 6.28]); }
+  const dc = [0x8a5a34, 0x9a6a3e, 0x7a4e2c].map(C), wc = [0x5a5a5e, 0x47474c, 0x6e6a66].map(C); for (let i = 0; i < DEERN; i++) deer.setColorAt(i, dc[i % 3]); for (let i = 0; i < WOLFN; i++) wolves.setColorAt(i, wc[i % 3]); for (let i = 0; i < HERN; i++) herons.setColorAt(i, C(i % 4 ? 0xd9dde0 : 0x8f989e));
+  for (const m of [deer, wolves, herons]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
+}
+function faunaFrame(time) {
+  const tg = (S.t + (typeof acc === 'number' ? Math.min(1, acc) : 0)) * 0.25, day = 1 - nightF, walkable = (x, z) => { const t = S.tt[clamp(Math.floor(z), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1)]; return t !== T.WATER && t !== T.ROCK && t !== T.BUILD && t !== T.WALL; };
+  const group = (mesh, homes, per, n, rad, sp, show) => { for (let i = 0; i < n; i++) { const hm = homes[(i / per) | 0]; if (!hm || !show) { mesh.setMatrixAt(i, Z0); continue; } const j = i % per, ph = hm[2] + j * 1.9, pos = t => [hm[0] + Math.sin(t * sp + hm[2]) * rad + Math.sin(t * sp * 2.7 + ph) * 1.8 + Math.cos(ph) * 1.6, hm[1] + Math.cos(t * sp * 0.8 + hm[2] * 2) * rad + Math.cos(t * sp * 2.3 + ph) * 1.8 + Math.sin(ph) * 1.6], [x, z] = pos(tg), [x2, z2] = pos(tg + 1.5); if (!walkable(x, z)) { mesh.setMatrixAt(i, Z0); continue; } const mv = Math.hypot(x2 - x, z2 - z); ad.position.set(x, groundY(x, z) + (mv > 0.25 ? Math.abs(Math.sin(time * 7 + i)) * 0.04 : 0), z); ad.rotation.set(mv > 0.25 ? 0 : Math.max(0, Math.sin(time * 0.6 + i * 2)) * 0.25, Math.atan2(x2 - x, z2 - z), 0); ad.scale.setScalar(0.9 + (i % 3) * 0.12); ad.updateMatrix(); mesh.setMatrixAt(i, ad.matrix); } mesh.instanceMatrix.needsUpdate = true; };
+  group(deer, herds, 5, DEERN, 7, 0.012, day > 0.25); group(wolves, packs, 4, WOLFN, 10, 0.02, true);
+  for (let i = 0; i < HERN; i++) { const w = waders[i]; if (!w || day < 0.3) { herons.setMatrixAt(i, Z0); continue; } ad.position.set(w[0], groundY(w[0], w[1]), w[1]); ad.rotation.set(Math.max(0, Math.sin(time * 0.4 + i * 3) - 0.7) * 1.4, w[2] + Math.sin(time * 0.1 + i) * 0.6, 0); ad.scale.setScalar(1); ad.updateMatrix(); herons.setMatrixAt(i, ad.matrix); } herons.instanceMatrix.needsUpdate = true; ad.rotation.set(0, 0, 0); ad.scale.setScalar(1);
 }
