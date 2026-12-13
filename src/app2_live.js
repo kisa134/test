@@ -113,7 +113,7 @@ function click(cx, cy, e2) {
 }
 
 // ---------- миникарта ----------
-const mini = $('#mini canvas'), mctx = mini.getContext('2d'); let miniBase = null;
+const mini = $('#mini canvas'); mini.width = W; mini.height = H; const mctx = mini.getContext('2d'); let miniBase = null;
 function buildMini() { const im = mctx.createImageData(W, H), sf = seasonF(); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { tileColor(x, y, sf, tmpC2); const t = S.tt[y * W + x]; if (t === T.BUILD || t === T.WALL) tmpC2.setHex(0x3a2c20); tmpC2.convertLinearToSRGB(); const o = (y * W + x) * 4; im.data[o] = tmpC2.r * 255; im.data[o + 1] = tmpC2.g * 255; im.data[o + 2] = tmpC2.b * 255; im.data[o + 3] = 255; } miniBase = im; }
 function drawMini() { if (!miniBase) return; mctx.putImageData(miniBase, 0, 0); mctx.fillStyle = '#fff3c4'; for (const a of S.agents) if (a.alive && !a.inside && !a.away) mctx.fillRect(a.x | 0, a.y | 0, 1, 1); const p = S.agents[sel.agent]; if (p && p.alive) { mctx.fillStyle = '#ff4d2e'; mctx.fillRect((p.x | 0) - 1, (p.y | 0) - 1, 3, 3); } mctx.strokeStyle = '#fff'; mctx.lineWidth = 1; const r = clamp(14 / cam.zoom, 3, 40); mctx.strokeRect(cam.x - r + 0.5, cam.z - r + 0.5, r * 2, r * 2); }
 const miniGo = e => { const r = mini.getBoundingClientRect(); cam.x = clamp((e.clientX - r.left) / r.width * W, 0, W); cam.z = clamp((e.clientY - r.top) / r.height * H, 0, H); cam.follow = -1; };

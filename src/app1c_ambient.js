@@ -32,9 +32,9 @@ transformed += transpose(mat3(instanceMatrix)) * wo / gs * sqrt(gs);
 };
 function buildGrass() {
   if (grass) { amb.remove(grass); grass.dispose(); } const xs = [];
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = S.tt[y * W + x]; let n = 0; if (t === T.GRASS || t === T.PASTURE) n = 5 + ((hash(x, y, 61) * 3) | 0); else if (t === T.GRAVE) n = 4; else if (t === T.FOREST) n = 2; for (let k = 0; k < n; k++) xs.push(x, y, k); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = S.tt[y * W + x], far = x >= 112 || y >= 112; let n = 0; if (t === T.GRASS || t === T.PASTURE) n = far ? 2 + ((hash(x, y, 61) * 2) | 0) : 5 + ((hash(x, y, 61) * 3) | 0); else if (t === T.GRAVE) n = 4; else if (t === T.FOREST) n = far ? (hash(x, y, 61) < 0.35 ? 1 : 0) : 2; else if (t === T.MARSH) n = 3; else if (t === T.HEATH) n = 2; for (let k = 0; k < n; k++) xs.push(x, y, k); }
   const n = grassN = xs.length / 3; grassXY = Uint8Array.from(xs); grass = new THREE.InstancedMesh(tuftG, grassMat, Math.max(1, n)); grass.count = n; grass.frustumCulled = false; grass.receiveShadow = true;
-  for (let i = 0; i < n; i++) { const x = xs[i * 3], y = xs[i * 3 + 1], k = xs[i * 3 + 2], tall = hash(x >> 2, y >> 2, 60) > 0.62 ? 1.75 : 1; ad.position.set(x + hash(x, y, 63 + k), hOf(S.th[y * W + x]), y + hash(x, y, 73 + k)); ad.rotation.set(0, hash(x, y, 83 + k) * 6.28, 0); ad.scale.setScalar((0.75 + hash(x, y, 93 + k) * 0.6) * tall); ad.updateMatrix(); grass.setMatrixAt(i, ad.matrix); }
+  for (let i = 0; i < n; i++) { const x = xs[i * 3], y = xs[i * 3 + 1], k = xs[i * 3 + 2], tall = S.tt[y * W + x] === T.MARSH ? 2.1 : hash(x >> 2, y >> 2, 60) > 0.62 ? 1.75 : 1; ad.position.set(x + hash(x, y, 63 + k), hOf(S.th[y * W + x]), y + hash(x, y, 73 + k)); ad.rotation.set(0, hash(x, y, 83 + k) * 6.28, 0); ad.scale.setScalar((0.75 + hash(x, y, 93 + k) * 0.6) * tall); ad.updateMatrix(); grass.setMatrixAt(i, ad.matrix); }
   amb.add(grass); colorGrass();
 }
 const PALE = C(0xcdbb7a);
@@ -67,9 +67,21 @@ function buildAmbient() {
   henHomes = S.blds.filter(b => b.type === 'cottage' && b.hh >= 0).slice(0, HENN / 2).map(b => [b.dx + 0.5, b.dy + 0.5]);
   waterTiles = []; for (let i = 0; i < W * H; i++) if (S.tt[i] === T.WATER) waterTiles.push(i);
   const k = S.blds[S.keep]; if (k) keepC = [k.x + k.w / 2, k.y + k.h / 2];
+  buildFalls();
   for (let i = 0; i < HENN; i++) hens.setColorAt(i, HENC[i % 4]); if (hens.instanceColor) hens.instanceColor.needsUpdate = true;
 }
+// водопады: падающая вода и водяная пыль
+const fallTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#5d8fa8'; g.fillRect(0, 0, 64, 128); for (let i = 0; i < 90; i++) { g.fillStyle = 'rgba(255,255,255,' + (0.25 + hash(i, 1, 111) * 0.6) + ')'; g.fillRect(hash(i, 2, 111) * 64, hash(i, 3, 111) * 128, 1 + hash(i, 4, 111) * 3, 14 + hash(i, 5, 111) * 40); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const fallMat = new THREE.MeshBasicMaterial({ map: fallTex, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }), mistMat = new THREE.SpriteMaterial({ map: flyTex, color: 0xe6f2f7, transparent: true, opacity: 0.4, depthWrite: false });
+let fallG = null, mists = [];
+function buildFalls() {
+  if (fallG) { amb.remove(fallG); fallG.traverse(m => { if (m.geometry) m.geometry.dispose(); }); } fallG = new THREE.Group(); mists = []; amb.add(fallG);
+  for (const f of S.falls || []) { const [px, py, x, y, top, bot] = f, h = hOf(top) - hOf(bot), dx = x - px, dz = y - py; if (h <= 0) continue;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, h), fallMat); m.position.set((px + x) / 2 + 0.5 + dx * 0.04, hOf(bot) + h / 2, (py + y) / 2 + 0.5 + dz * 0.04); m.rotation.y = Math.atan2(dx, dz); fallG.add(m);
+    for (let k = 0; k < 3; k++) { const sp = new THREE.Sprite(mistMat); sp.position.set(x + 0.5, hOf(bot) + 0.2, y + 0.5); fallG.add(sp); mists.push({ sp, x: x + 0.5, y: hOf(bot) + 0.15, z: y + 0.5, k, h }); } }
+}
 function ambFrame(dt, time) {
+  fallTex.offset.y += dt * 1.6; for (const m of mists) { const ph = fract(time * 0.35 + m.k / 3); m.sp.position.set(m.x + Math.sin(time + m.k * 2) * 0.2, m.y + ph * (0.5 + m.h * 0.25), m.z + Math.cos(time * 0.8 + m.k) * 0.2); m.sp.scale.setScalar((0.5 + ph * 1.3) * Math.sin(Math.PI * ph) + 0.01); }
   const hr = (S.t % DAY) / 60, sf = seasonF(), day = 1 - nightF, R = clamp(30 / cam.zoom, 12, 46), lf = 0.22 + 0.78 * day;
   WIND.t.value = time; const gust = clamp(0.75 + 0.55 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1), 0.25, 1.4); WIND.g.value = gust;
   cloud.material.opacity = 0.2 * day; cloudTex.offset.x -= dt * 0.006 * gust; cloudTex.offset.y -= dt * 0.0022 * gust;

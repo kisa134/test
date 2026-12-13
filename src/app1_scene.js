@@ -52,7 +52,7 @@ function setLight(hr) {
 }
 
 // ---------- цвета земли ----------
-const P = { grassS: C(0x5f7f3e), grassU: C(0x526f38), grassA: C(0x7d7840), snow: C(0xd5dde4), forest: C(0x2e4a2a), forestA: C(0x5d5230), road: C(0x86705a), square: C(0x8a8780), yard: C(0x7d7362), grave: C(0x4a5f3c), rock: C(0x7c7b78), rock2: C(0x5e5d5b), water: C(0x29536a), water2: C(0x1c3f56), ice: C(0xa9c0cc), pasture: C(0x6d8c48), bridge: C(0x5f4630), earth: C(0x4f3e2c), build: C(0x6f6350),
+const P = { marsh: C(0x3b4a2e), marsh2: C(0x2a3a30), sand: C(0xb9a676), heath: C(0x6a5a4a), heath2: C(0x6e4a66), grassS: C(0x5f7f3e), grassU: C(0x526f38), grassA: C(0x7d7840), snow: C(0xd5dde4), forest: C(0x2e4a2a), forestA: C(0x5d5230), road: C(0x86705a), square: C(0x8a8780), yard: C(0x7d7362), grave: C(0x4a5f3c), rock: C(0x7c7b78), rock2: C(0x5e5d5b), water: C(0x29536a), water2: C(0x1c3f56), ice: C(0xa9c0cc), pasture: C(0x6d8c48), bridge: C(0x5f4630), earth: C(0x4f3e2c), build: C(0x6f6350),
   soil: C(0x58402b), sown: C(0x4a3625), shoots: C(0x6a7a3e), green: C(0x4a7f33), gold: C(0xc09a3e), stubble: C(0x9a8650), fallow: C(0x6d7240), plowed: C(0x4d3825) };
 const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
 function seasonF() { const d = (S.t / DAY) % 28; return { d, snow: d >= 21 ? Math.min(1, (d - 21) / 1.5) : d < 1.2 && S.t > DAY * 2 ? 1 - d / 1.2 : 0, autumn: d >= 13 && d < 21.5 ? Math.min(1, (d - 13) / 2.5) : 0 }; }
@@ -60,6 +60,7 @@ let fieldOf = null;
 function indexFields() { fieldOf = new Int16Array(W * H).fill(-1); for (const f of S.fields) for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) fieldOf[y * W + x] = f.id; }
 function tileColor(x, y, sf, out) {
   const i = y * W + x, t = S.tt[i], n = hash(x, y, 1), lv = S.th[i]; let snow = sf.snow;
+  if (t >= T.MARSH) { if (t === T.MARSH) { out.copy(P.marsh).lerp(P.marsh2, n); snow *= 0.6; } else if (t === T.SAND) { out.copy(P.sand).offsetHSL(0, 0, (n - 0.5) * 0.05); snow *= 0.7; } else if (t === T.SNOW) { out.copy(P.snow).offsetHSL(0, 0, (n - 0.5) * 0.03); return out; } else { out.copy(P.heath).lerp(P.heath2, n * n); out.lerp(P.grassA, sf.autumn * 0.4); } if (snow > 0) out.lerp(P.snow, snow * (0.82 + n * 0.12)); return out; }
   switch (t) {
     case T.WATER: out.copy(P.water).lerp(P.water2, n * 0.7); if (snow > 0) out.lerp(P.ice, snow * 0.75); return out;
     case T.GRASS: case T.PASTURE: case T.GRAVE: out.copy(sf.d < 7 || sf.d >= 21 ? P.grassS : P.grassU); if (t === T.PASTURE) out.lerp(P.pasture, 0.7); if (t === T.GRAVE) out.lerp(P.grave, 0.8); out.lerp(P.grassA, sf.autumn * 0.75); out.offsetHSL(0, 0, (n - 0.5) * 0.045 + (lv - 1) * 0.012); break;
@@ -67,7 +68,7 @@ function tileColor(x, y, sf, out) {
     case T.ROAD: out.copy(P.road); out.offsetHSL(0, 0, (n - 0.5) * 0.05); snow *= 0.55; break;
     case T.SQUARE: out.copy(P.square); out.offsetHSL(0, 0, ((x + y) & 1 ? 0.02 : -0.02) + (n - 0.5) * 0.03); snow *= 0.4; break;
     case T.YARD: out.copy(P.yard); out.offsetHSL(0, 0, (n - 0.5) * 0.04); snow *= 0.5; break;
-    case T.ROCK: out.copy(P.rock).lerp(P.rock2, n); if (lv >= 7) out.lerp(P.snow, 0.8); else if (lv >= 6) out.lerp(P.snow, 0.35); break;
+    case T.ROCK: out.copy(P.rock).lerp(P.rock2, n); if (x >= 112 || y >= 112) { out.offsetHSL(0, 0, (lv - 9) * 0.02); if (lv >= 11) out.lerp(P.snow, 0.55); } else if (lv >= 7) out.lerp(P.snow, 0.8); else if (lv >= 6) out.lerp(P.snow, 0.35); break;
     case T.BRIDGE: out.copy(P.bridge); snow *= 0.3; break;
     case T.FIELD: {
       const f = S.fields[fieldOf[i]]; if (!f) { out.copy(P.soil); break; }
@@ -118,7 +119,7 @@ function buildTrees() {
   if (trees) { world.remove(trees); trees.children.forEach(m => { m.geometry.dispose(); }); }
   treeList = []; const tt = S.tt;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, t = tt[i]; let n = 0; if (t === T.FOREST) n = hash(x, y, 21) < 0.45 ? 2 : 1; else if (t === T.GRASS && hash(x, y, 22) < 0.012) n = 1; else if (t === T.GRAVE && hash(x, y, 22) < 0.06) n = 1;
+    const i = y * W + x, t = tt[i]; let n = 0; if (t === T.FOREST) n = (x >= 112 || y >= 112) ? (hash(x, y, 21) < 0.72 ? 1 : 0) : hash(x, y, 21) < 0.45 ? 2 : 1; else if (t === T.MARSH && hash(x, y, 22) < 0.05) n = 1; else if (t === T.HEATH && hash(x, y, 22) < 0.03) n = 1; else if (t === T.GRASS && hash(x, y, 22) < 0.012) n = 1; else if (t === T.GRAVE && hash(x, y, 22) < 0.06) n = 1;
     for (let k = 0; k < n; k++) { const con = S.th[i] >= 3 || hash(x >> 2, y >> 2, 23) < 0.38; treeList.push({ x: x + 0.2 + hash(x, y, 24 + k) * 0.6, z: y + 0.2 + hash(x, y, 26 + k) * 0.6, y: hOf(S.th[i]), s: 0.75 + hash(x, y, 28 + k) * 0.7, con, r: hash(x, y, 30 + k) }); }
   }
   const nC = treeList.filter(t => t.con).length, nB = treeList.length - nC;

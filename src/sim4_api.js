@@ -8,10 +8,10 @@ function stripStage(S, f, k) {
 }
 
 // ---------- создание, сохранение ----------
-const VERSION = 3;
+const VERSION = 4;
 function create(seed) {
   const S = { v: VERSION, seed: seed | 0, rs: seed | 0, t: 300, fx: [], stats: { births: 0, deaths: 0, weddings: 0 }, harv: { dem: 0, rent: 0, tithe: 0, own: 0 }, player: -1 };
-  genWorld(S); populate(S); buildSpots(S);
+  W = H = KW; N = W * H; genWorld(S); populate(S); buildSpots(S); genWild(S);
   log(S, 'Весна ' + Y0 + ' года. Сошёл снег, крестьяне выводят волов на пашню.', [], 'season');
   return S;
 }

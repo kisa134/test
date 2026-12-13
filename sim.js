@@ -1,7 +1,7 @@
 (function(root){'use strict';
 // ===== Элдмир: ядро симуляции (без рендера) =====
-const W = 112, H = 112, N = W * H;
-const T = { WATER: 0, GRASS: 1, FOREST: 2, ROAD: 3, FIELD: 4, ROCK: 5, BUILD: 6, SQUARE: 7, BRIDGE: 8, PASTURE: 9, YARD: 10, GRAVE: 11, WALL: 12 };
+const KW = 112, BIG = 240; let W = BIG, H = BIG, N = W * H; // королевство строится на сетке KW и вкладывается в северо-западный угол большого мира
+const T = { WATER: 0, GRASS: 1, FOREST: 2, ROAD: 3, FIELD: 4, ROCK: 5, BUILD: 6, SQUARE: 7, BRIDGE: 8, PASTURE: 9, YARD: 10, GRAVE: 11, WALL: 12, MARSH: 13, SAND: 14, SNOW: 15, HEATH: 16 };
 const DAY = 1440, YEARD = 28, Y0 = 1247;
 const SPEED = 0.6; // тайлов за игровую минуту
 
@@ -21,8 +21,8 @@ function hpush(n, f) { let i = hp.length; hp.push(n); hf.push(f); while (i > 0) 
 function hpop() { const n = hp[0]; const ln = hp.pop(), lf = hf.pop(); const L = hp.length; if (L > 0) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= L) break; if (c + 1 < L && hf[c + 1] < hf[c]) c++; if (hf[c] >= lf) break; hp[i] = hp[c]; hf[i] = hf[c]; i = c; } hp[i] = ln; hf[i] = lf; } return n; }
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 //             WATER GRASS FOREST ROAD FIELD ROCK BUILD SQUARE BRIDGE PASTURE YARD GRAVE WALL
-const WALKC = [0, 1.7, 2.6, 1, 2.3, 0, 0, 1, 1, 1.7, 1, 1.7, 0];
-const ROADC = [0, 1, 1.4, 0.45, 40, 0, 0, 0.45, 0.45, 40, 0.6, 40, 0];
+const WALKC = [0, 1.7, 2.6, 1, 2.3, 0, 0, 1, 1, 1.7, 1, 1.7, 0, 4.5, 2.2, 3.4, 1.9];
+const ROADC = [0, 1, 1.4, 0.45, 40, 0, 0, 0.45, 0.45, 40, 0.6, 40, 0, 6, 1.6, 3, 1.3];
 function findPath(S, sx, sy, tx, ty, mode) {
   if (!inb(tx, ty) || !inb(sx, sy)) return null;
   const tt = S.tt, th = S.th, C = mode ? ROADC : WALKC; const goal = idx(tx, ty), start = idx(sx, sy);
@@ -175,6 +175,55 @@ function buildSpots(S) {
   S.setts[0].gather = sp.yard.length ? sp.yard : S.setts[0].gather;
   S.setts[1].gather = sp.square;
   S.routes = { town: [[40, 38], [40, 49], [44, 53], [46, 55], [S.bridge.x1 - 1, S.bridge.y], [41, 57], [38, 53], [40, 49]], far: [[40, 49], [S.setts[2].cx, S.setts[2].cy], [S.setts[3].cx, S.setts[3].cy], [41, 57], [S.setts[4].cx, S.setts[4].cy], [46, 55]] };
+}
+
+// ---------- большой мир: дикие земли вокруг королевства ----------
+function genWild(S) {
+  const s = S.seed, kt = S.tt, kh = S.th; W = H = BIG; N = W * H;
+  const tt = S.tt = new Uint8Array(N).fill(T.GRASS), th = S.th = new Int8Array(N).fill(1);
+  for (let y = 0; y < KW; y++) for (let x = 0; x < KW; x++) { tt[y * W + x] = kt[y * KW + x]; th[y * W + x] = kh[y * KW + x]; }
+  const wild = (x, y) => x >= KW || y >= KW, riverX = y => 74 + 9 * Math.sin(y * 0.06 + 1) + 4 * Math.sin(y * 0.17 + (s % 7));
+  const elev = (x, y) => {
+    const base = fbm(x / 44, y / 44, s + 101), r = 1 - Math.abs(fbm(x / 34, y / 34, s + 113) * 2 - 1), east = Math.max(0, Math.min(1, (x - 140) / 70)), north = Math.max(0, (60 - y) / 60) * (x > 120 ? 1 : 0);
+    let e = base * 0.42 + r * r * (0.16 + east * 0.5 + north * 0.25) + east * 0.12;
+    e -= 0.3 * Math.exp(-Math.abs(x - riverX(y)) / 13) * (y > 96 ? 1 : 0); e -= Math.max(0, 1 - Math.hypot(BIG - x, BIG - y) / 95) * 0.6; return e;
+  };
+  const moist = (x, y) => fbm(x / 36, y / 36, s + 127);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!wild(x, y)) continue; const i = y * W + x, e = elev(x, y), m = moist(x, y), n = hash2(x, y, s + 3);
+    let lvl = Math.floor(e * 17); if (lvl >= 5) lvl = 5 + Math.floor((lvl - 5) / 3) * 3 + (fbm(x / 5, y / 5, s + 61) > 0.6 ? 1 : 0); lvl = Math.max(0, Math.min(15, lvl));
+    const d = Math.max(x - (KW - 1), y - (KW - 1)), b = Math.min(1, d / 9), kl = kh[Math.min(y, KW - 1) * KW + Math.min(x, KW - 1)]; lvl = Math.round(Math.max(0, kl) + (lvl - Math.max(0, kl)) * b);
+    let t = T.GRASS; const sea = Math.hypot(BIG - x, BIG - y) + (fbm(x / 12, y / 12, s + 9) - 0.5) * 22;
+    if (sea < 62) { t = T.WATER; lvl = -1; } else if (sea < 68) { t = T.SAND; lvl = 0; }
+    else if (lvl >= 12) t = T.SNOW; else if (lvl >= 8) t = n < 0.22 && m > 0.5 ? T.FOREST : T.ROCK;
+    else if (lvl >= 5) t = m > 0.5 ? T.FOREST : m < 0.34 ? T.HEATH : fbm(x / 9, y / 9, s + 5) > 0.56 ? T.FOREST : T.GRASS;
+    else if (m > 0.55 && lvl <= 2 && d > 6) { t = vnoise(x / 3.2, y / 3.2, s + 41) > 0.7 ? T.WATER : T.MARSH; lvl = t === T.WATER ? 0 : Math.min(lvl, 1); }
+    else if (m > 0.5) t = T.FOREST; else if (m > 0.3 && fbm(x / 9, y / 9, s + 5) > 0.55) t = T.FOREST;
+    const rx = riverX(y), rw = 1.7 + vnoise(y / 9, 3, s) * 1.3 + Math.max(0, (y - 150) / 60); if (y >= KW - 1 && Math.abs(x + 0.5 - rx) < rw) { t = T.WATER; lvl = -1; } else if (y >= KW && Math.abs(x + 0.5 - rx) < rw + 1.2 && lvl <= 1) t = T.SAND;
+    tt[i] = t; th[i] = lvl;
+  }
+  // горные реки: текут вниз к большой реке или к морю, прорезают ущелья, на уступах — водопады
+  const falls = [], own = new Uint8Array(N); let made = 0;
+  const goal = (x, y) => Math.min(Math.abs(x - riverX(y)) + (y < KW ? 60 : 0), Math.hypot(BIG - x, BIG - y) - 60);
+  for (let k = 0; k < 160 && made < 10; k++) {
+    let x = KW + 8 + Math.floor(hash2(k, 1, s + 201) * (BIG - KW - 16)), y = 6 + Math.floor(hash2(k, 2, s + 201) * (BIG - 12)); if (!wild(x, y) || th[y * W + x] < 9 || tt[y * W + x] === T.WATER) continue;
+    let cur = th[y * W + x], px = x, py = y; made++; const id = made;
+    for (let step = 0; step < 760; step++) {
+      const i = y * W + x; if (tt[i] === T.WATER && own[i] !== id) { if (cur - th[i] >= 2) falls.push([px, py, x, y, cur, th[i]]); break; }
+      if (th[i] < cur) { if (cur - th[i] >= 2 && step > 0) falls.push([px, py, x, y, cur, th[i]]); cur = th[i]; } tt[i] = T.WATER; th[i] = cur; own[i] = id;
+      if (step % 2 === 1) { const j = px === x ? i + 1 : i + W; if (j < N && tt[j] !== T.WATER && th[j] >= cur && wild(j % W, (j / W) | 0)) { tt[j] = T.WATER; th[j] = cur; own[j] = id; } }
+      let bx = -1, by = -1, be = 1e9; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1 || !wild(nx, ny) || own[ny * W + nx] === id) continue; const e = elev(nx, ny) + goal(nx, ny) * 0.0042 + hash2(nx, ny, s + 77) * 0.015 + (nx === x + (x - px) && ny === y + (y - py) ? -0.006 : 0); if (e < be) { be = e; bx = nx; by = ny; } }
+      if (bx < 0) break; px = x; py = y; x = bx; y = by;
+    }
+  }
+  S.falls = falls;
+  // песок у воды
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!wild(x, y) || th[i] > 1 || (tt[i] !== T.GRASS && tt[i] !== T.FOREST)) continue; if ((tt[i - 1] === T.WATER && th[i - 1] <= 0) || (tt[i + 1] === T.WATER && th[i + 1] <= 0) || (tt[i - W] === T.WATER && th[i - W] <= 0) || (tt[i + W] === T.WATER && th[i + W] <= 0)) tt[i] = T.SAND; }
+  // тракты уходят за край карты
+  const road = (x, y) => { const i = y * W + x; if (tt[i] === T.WATER) { tt[i] = T.BRIDGE; th[i] = Math.max(th[i], 0); } else { tt[i] = T.ROAD; if (th[i] > 6) th[i] = 6; } for (const j of [i - 1, i + 1, i - W, i + W]) if (j >= 0 && j < N && tt[j] !== T.WATER && tt[j] !== T.ROAD && tt[j] !== T.BRIDGE && wild(j % W, (j / W) | 0)) { if (th[j] > 7) th[j] = 7; if (tt[j] === T.SNOW) tt[j] = T.ROCK; } };
+  for (let y = KW; y < H; y++) road(44 + Math.round(Math.sin(y / 17) * 3), y); for (let x = KW; x < W; x++) road(x, 60 + Math.round(Math.sin(x / 15) * 3));
+  for (const a of S.agents) { a.path = null; if (a.act === 'walk') { a.act = 'idle'; a.until = S.t; } }
+  computeReach(S);
 }
 // ---------- имена и слова ----------
 const NM = ['Джон', 'Уильям', 'Роберт', 'Ричард', 'Томас', 'Генри', 'Хью', 'Уолтер', 'Роджер', 'Джеффри', 'Гилберт', 'Саймон', 'Адам', 'Николас', 'Питер', 'Ральф', 'Стивен', 'Алан', 'Мартин', 'Освальд', 'Лоренс', 'Осберт', 'Гай', 'Майлз', 'Эдвард', 'Филип', 'Реджинальд', 'Годвин', 'Эльфрик', 'Бертрам'];
@@ -855,10 +904,10 @@ function stripStage(S, f, k) {
 }
 
 // ---------- создание, сохранение ----------
-const VERSION = 3;
+const VERSION = 4;
 function create(seed) {
   const S = { v: VERSION, seed: seed | 0, rs: seed | 0, t: 300, fx: [], stats: { births: 0, deaths: 0, weddings: 0 }, harv: { dem: 0, rent: 0, tithe: 0, own: 0 }, player: -1 };
-  genWorld(S); populate(S); buildSpots(S);
+  W = H = KW; N = W * H; genWorld(S); populate(S); buildSpots(S); genWild(S);
   log(S, 'Весна ' + Y0 + ' года. Сошёл снег, крестьяне выводят волов на пашню.', [], 'season');
   return S;
 }

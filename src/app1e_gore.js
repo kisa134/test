@@ -36,14 +36,14 @@ function goreFrame(dt, time) {
 
 // ---------- следы на мягкой земле: снег, грязь, трава ----------
 const TRN = 1200, trackM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), tracks = imesh(new THREE.CircleGeometry(1, 8), trackM, TRN), trackAge = new Float32Array(TRN).fill(1e9), trackS = new Float32Array(TRN); let trackI = 0;
-const TRC = { snow: C(0x5d6f86), mud: C(0x241a12), grass: C(0x1c2a14) };
+const TRC = { sand: C(0x5d4f33), snow: C(0x5d6f86), mud: C(0x241a12), grass: C(0x1c2a14) };
 function tracksFrame(dt) {
   const sf = seasonF(), snow = sf.snow > 0.4, wet = sf.d < 4 || (sf.d > 17 && sf.d < 21), R = clamp(34 / cam.zoom, 14, 50), life = snow ? 70 : 34;
   for (const a of S.agents) {
     if (!a.alive || a.inside || a.away || a.act !== 'walk' || RX[a.id] === undefined) continue; const x = RX[a.id], z = RZ[a.id]; if (Math.abs(x - cam.x) > R || Math.abs(z - cam.z) > R) continue;
     if (a._tx !== undefined && Math.hypot(x - a._tx, z - a._tz) < 0.34) continue; a._tx = x; a._tz = z; a._tf = !a._tf;
     const t = S.tt[clamp(Math.floor(z), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1)], soft = t === T.ROAD || t === T.YARD || t === T.FIELD; let col = null, s = 0.075;
-    if (snow && t !== T.WATER && t !== T.BRIDGE) { col = TRC.snow; s = 0.085; } else if (soft && (wet || t === T.FIELD)) col = TRC.mud; else if (t === T.GRASS || t === T.PASTURE) { col = TRC.grass; s = 0.11; } if (!col) continue;
+    if ((snow || t === T.SNOW) && t !== T.WATER && t !== T.BRIDGE) { col = TRC.snow; s = 0.085; } else if (t === T.SAND) { col = TRC.sand; s = 0.08; } else if (t === T.MARSH) col = TRC.mud; else if (soft && (wet || t === T.FIELD)) col = TRC.mud; else if (t === T.GRASS || t === T.PASTURE) { col = TRC.grass; s = 0.11; } if (!col) continue;
     const i = trackI; trackI = (trackI + 1) % TRN; const side = a._tf ? 0.07 : -0.07, c = Math.cos(a.dir), sn = Math.sin(a.dir); ad.position.set(x - sn * side, groundY(x, z) + 0.018, z + c * side); ad.rotation.set(-Math.PI / 2, 0, -a.dir); ad.scale.set(s * 1.5, s, 1); ad.updateMatrix(); tracks.setMatrixAt(i, ad.matrix); tracks.setColorAt(i, col); trackAge[i] = 0; trackS[i] = life;
   }
   for (let i = 0; i < TRN; i++) { if (trackAge[i] > 1e8) continue; trackAge[i] += dt; if (trackAge[i] > trackS[i]) { tracks.setMatrixAt(i, Z0); trackAge[i] = 1e9; } }
